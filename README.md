@@ -41,10 +41,13 @@ Game ninja 3D di browser yang dimainkan dengan bentuk tangan di depan kamera. Ra
 
 Rangkaian yang cepat langsung bertenaga penuh. Saat dilepas, nama jurusnya diserukan dalam bahasa Jepang. Seruannya bisa dimatikan di Pengaturan, bagian **Suara nama jurus**.
 
+**Menoleh:** di tengah layar pandangan tenang. Dekatkan tangan atau tetikus ke tepi kiri atau kanan, pandangan terus berputar ke sana sampai kamu kembali ke tengah.
+
 **Tanpa kamera:** tekan angka sesuai urutan, lalu klik sasaran.
 
 | Tombol | Fungsi |
 |---|---|
+| `A` `D` atau panah kiri kanan | Menoleh (bisa juga menyeret dengan tombol kanan tetikus) |
 | `X` | Batalkan rangkaian |
 | `V` | Ganti sudut pandang: dari mata atau dari belakang bahu |
 | `M` | Suara nyala atau mati |
