@@ -30,16 +30,16 @@ Game ninja 3D di browser yang dimainkan dengan bentuk tangan di depan kamera. Ra
 
 **Enam jurus**
 
-| Urutan | Jurus |
-|---|---|
-| Jarum, Bilah (`2 3`) | **Lidah Bara**: semburan api mengikuti arah tangan, bisa disapukan |
-| Bilah, Jarum (`3 2`) | **Palu Petir**: langit menghantam sasaran lalu merambat ke bangunan terdekat |
-| Tanduk, Bilah (`4 3`) | **Sabit Angin**: bangunan terpotong, bagian atasnya meluncur jatuh |
-| Tetes, Simpul, Bilah (`6 5 3`) | **Ombak Mengamuk**: ombak setinggi rumah menyapu padang |
-| Batu, Tanduk, Batu (`1 4 1`) | **Tinju Bumi**: tinju batu raksasa dari bawah tanah |
-| Simpul, Batu, Simpul (`5 1 5`) | **Kembar Bayangan**: kembaranmu menirukan jurus berikutnya selama 14 detik |
+| Urutan | Jurus | Seruan |
+|---|---|---|
+| Jarum, Bilah (`2 3`) | **Lidah Bara**: semburan api mengikuti arah tangan, bisa disapukan | 紅蓮の舌, Guren no Shita |
+| Bilah, Jarum (`3 2`) | **Palu Petir**: langit menghantam sasaran lalu merambat ke bangunan terdekat | 雷槌, Raitsui |
+| Tanduk, Bilah (`4 3`) | **Sabit Angin**: bangunan terpotong, bagian atasnya meluncur jatuh | 烈風鎌, Reppūgama |
+| Tetes, Simpul, Bilah (`6 5 3`) | **Ombak Mengamuk**: ombak setinggi rumah menyapu padang | 怒濤大波, Dotō Ōnami |
+| Batu, Tanduk, Batu (`1 4 1`) | **Tinju Bumi**: tinju batu raksasa dari bawah tanah | 大地の拳, Daichi no Kobushi |
+| Simpul, Batu, Simpul (`5 1 5`) | **Kembar Bayangan**: kembaranmu menirukan jurus berikutnya selama 14 detik | 双影陣, Sōeijin |
 
-Rangkaian yang cepat langsung bertenaga penuh.
+Rangkaian yang cepat langsung bertenaga penuh. Saat dilepas, nama jurusnya diserukan dalam bahasa Jepang. Seruannya bisa dimatikan di Pengaturan, bagian **Suara nama jurus**.
 
 **Tanpa kamera:** tekan angka sesuai urutan, lalu klik sasaran.
 
@@ -84,6 +84,7 @@ index.html          halaman game
 style.css           tampilan khusus game ini
 js/                 aturan game ini: jurus, babak, dan teks
 jurus/              mesin bersama: dunia 3D, fisika bangunan, efek, suara, pelacak tangan
+suara/              rekaman efek dan seruan jurus game ini
 model/              model pelacak tangan
 jalan.py            server kecil untuk main di laptop
 ```
@@ -95,5 +96,6 @@ Folder `jurus/` sama persis dengan yang ada di [Tangan Kosmik](https://github.co
 - [three.js](https://threejs.org) untuk grafis 3D (MIT)
 - [Rapier](https://rapier.rs) untuk fisika bangunan (Apache 2.0)
 - [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) dari Google untuk melacak tangan, termasuk berkas di `model/` (Apache 2.0)
+- [ElevenLabs](https://elevenlabs.io) untuk seruan berbahasa Jepang dan rekaman efek di `suara/` dan `jurus/suara/` (suara buatan AI)
 
-Musik dan efek suara dibuat langsung di browser, tanpa berkas audio.
+Musiknya dibuat langsung di browser, dan rekaman efek ditumpuk dengan suara buatan supaya ledakannya bertenaga.
