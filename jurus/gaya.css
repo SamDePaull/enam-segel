@@ -105,6 +105,8 @@ body[data-keadaan=menu] #pratinjau{opacity:1;visibility:visible}
 #waktu.genting{color:var(--bahaya);animation:denyut 1s infinite}
 @keyframes denyut{50%{transform:scale(1.09)}}
 #hud .kanan{text-align:right;padding-right:0}
+#hud .tengah{text-align:center}
+#ketinggian{display:block;font-weight:700;font-size:clamp(14px,1.9vmin,17px);font-variant-numeric:tabular-nums}
 #skor{display:block;font:var(--tebal) clamp(24px,3.6vmin,38px)/1 var(--tajuk);font-variant-numeric:tabular-nums}
 #kombo{display:block;margin-top:5px;font-weight:700;color:var(--aksen)}
 #alat{position:absolute;right:clamp(8px,2vw,24px);top:88px;display:grid;gap:8px}
@@ -120,6 +122,13 @@ body[data-keadaan=menu] #pratinjau{opacity:1;visibility:visible}
 #bilah button.nyala span{color:var(--tinta)}
 #bilah button.tutup{opacity:.32}
 #bilah button i{position:absolute;inset:auto 8px 4px;height:3px;border-radius:2px;background:var(--w);transform-origin:left}
+/* tombol bergerak di layar sentuh: maju mundur di kiri, naik turun di kanan */
+#gerak{position:absolute;left:0;right:0;bottom:clamp(128px,22vmin,170px);display:none;justify-content:space-between;padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
+body[data-keadaan=main] #gerak{display:flex}
+#gerak div{display:grid;gap:10px}
+#gerak button{width:58px;height:58px;display:grid;place-items:center;border-radius:50%;background:var(--kaca);touch-action:none}
+#gerak button.tekan{background:var(--gading);color:var(--tinta)}
+#gerak svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #petunjuk{position:absolute;left:50%;bottom:clamp(126px,18vmin,160px);transform:translateX(-50%);margin:0;max-width:min(92vw,640px);text-align:center;font-weight:700;font-size:clamp(16px,2.2vmin,20px);padding:9px 20px;border-radius:var(--sudut);background:var(--kaca3)}
 #pratinjau{position:absolute;margin:0;left:clamp(10px,2vw,24px);bottom:clamp(14px,2vw,24px);width:clamp(120px,15vw,208px)}
 #pratinjau canvas{display:block;width:100%;border-radius:var(--sudut);background:#000}

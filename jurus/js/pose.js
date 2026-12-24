@@ -24,7 +24,7 @@ export const POSE = {
   tiga: { j: J_TUTUP, f: [LURUS(-10), LURUS(0), LURUS(9), TEKUK] },
   geser: { j: J_LUAR, f: [TEKUK, TEKUK, TEKUK, LURUS(20)] },      // jempol dan kelingking: gestur khusus menggeser pandangan
 };
-POSE.mekar = POSE.telapak;                                        // dua telapak terbuka bersamaan
+POSE.mekar = POSE.telapak; POSE.kembar = POSE.kepal; POSE.kuil = POSE.dua;   // dua tangan berbentuk sama: telapak, kepalan, dan dua jari
 
 export function campurPose(a, b, k) {
   const m = (x, y) => x.map((v, i) => Array.isArray(v) ? m(v, y[i]) : v + (y[i] - v) * k);
@@ -121,7 +121,7 @@ export function kenali(P, lalu = null, lm = null, aspek = 4 / 3, mudah = false) 
 
 // Gambar kecil tangan (SVG) untuk panduan, dibuat dari pose yang sama dengan yang dikenali
 export function gambarTangan(nama, { isi = 'currentColor', kiri = false } = {}) {
-  if (nama === 'mekar') { const satu = (k, x, r) => `<g transform="translate(${x} 22) rotate(${r} 30 60) scale(.62)">${gambarTangan('telapak', { isi, kiri: k }).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`; return `<svg viewBox="-16 -2 132 106" aria-hidden="true">${satu(true, -10, -10)}${satu(false, 48, 10)}</svg>`; }
+  if (nama === 'mekar' || nama === 'kembar' || nama === 'kuil') { const satu = (k, x, r) => `<g transform="translate(${x} 22) rotate(${r} 30 60) scale(.62)">${gambarTangan({ mekar: 'telapak', kembar: 'kepal', kuil: 'dua' }[nama], { isi, kiri: k }).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`; return `<svg viewBox="-16 -2 132 106" aria-hidden="true">${satu(true, -10, -10)}${satu(false, 48, 10)}</svg>`; }
   const P = putar(titikPose(POSE[nama]), nama === 'jentik' || nama === 'bulan' ? 0.75 : 0.12, 0, 0);
   const m = kiri ? -1 : 1, X = p => (50 + p[0] * 400 * m).toFixed(1), Y = p => (92 - p[1] * 430).toFixed(1);
   const jalur = ids => 'M' + ids.map(i => `${X(P[i])} ${Y(P[i])}`).join('L');

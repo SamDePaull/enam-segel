@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jalankan Enam Segel di browser.
+"""Jalankan Dua Belas Segel di browser.
 
     python3 jalan.py          # Windows: py jalan.py
     python3 jalan.py 9000     # pilih port sendiri
@@ -46,7 +46,7 @@ def buka_server(port):
 if __name__ == "__main__":
     server = buka_server(int(sys.argv[1]) if len(sys.argv) > 1 else PORT)
     alamat = f"http://localhost:{server.server_port}/"
-    print(f"Enam Segel jalan di {alamat}  (berhenti: Ctrl+C)", flush=True)
+    print(f"Dua Belas Segel jalan di {alamat}  (berhenti: Ctrl+C)", flush=True)
     webbrowser.open(alamat)
     try:
         server.serve_forever()

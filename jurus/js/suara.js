@@ -2,12 +2,15 @@
 // Rekaman yang gagal dimuat tidak menghentikan apa pun: suara buatan dan pengucap bawaan browser mengambil alih.
 const hz = n => 440 * Math.pow(2, (n - 69) / 12), rnd = (a, b) => a + Math.random() * (b - a);
 
-const KERAS = { klik: 2.6, hantam: 1.7, pecah: 2.6, batal: 4, penuh: 2.2, muncul: 2, tangkap: 3, tabir: 1.4, meteor: 3.4, segel: 1.8, kicau: 3.4, angin: 3, tebas: 5, bintang: 2, waktu: 7, tembak: 1.7, pusaran: 1.4, hempas: 1.5 };
+const KERAS = { klik: 2.6, hantam: 1.7, pecah: 2.6, batal: 4, penuh: 2.2, muncul: 2, tangkap: 3, tabir: 1.4, meteor: 3.4, segel: 1.8, kicau: 3.4, angin: 3, tebas: 5, bintang: 2, waktu: 7, tembak: 1.7, pusaran: 1.4, hempas: 1.5, gores: 3, detak: 3.2, kuas: 3, ukur: 1.5, langkah: 1.6, belah: 1.3, kanji: 1.2 };
 // Rekaman: vol = kerasnya, lapis = sisa suara buatan di bawahnya, gema = kiriman ke gema lembah, maks = berapa yang boleh berbunyi bersamaan
 const REKAMAN = {
   ledak: { gema: 0.28, maks: 7 }, runtuh: { vol: 0.85, lapis: 0.35, gema: 0.25, maks: 4 }, hantam: { vol: 0.95, lapis: 0.45, gema: 0.12, maks: 7 }, hempas: { vol: 0.85, lapis: 0.4, gema: 0.3, maks: 4 },
   tembak: { vol: 0.9, lapis: 0.5, gema: 0.3 }, menciut: { vol: 0.9, lapis: 0.45, gema: 0.2 }, gerhana: { vol: 1.25, lapis: 0.5, gema: 0.35 }, wilayah: { vol: 1.1, lapis: 0.5, gema: 0.4 }, meteor: { vol: 0.5, lapis: 0.5, gema: 0.15, maks: 5 },
   api: { vol: 0.9, lapis: 0.4, gema: 0.2, maks: 3 }, petir: { vol: 1.7, lapis: 0.5, gema: 0.4, maks: 5 }, angin: { vol: 1.1, lapis: 0.6, gema: 0.35, maks: 3 }, air: { vol: 1.0, lapis: 0.4, gema: 0.25, maks: 3 }, tanah: { vol: 1.0, lapis: 0.4, gema: 0.25, maks: 3 }, bayangan: { vol: 0.8, lapis: 0.7, gema: 0.3 }, bunga: { vol: 0.8, lapis: 0.5, gema: 0.35, maks: 3 },
+  kokusen: { vol: 0.95, lapis: 0.8, gema: 0.3, maks: 2 }, tinju: { vol: 1.15, lapis: 0.8, gema: 0.3, maks: 2 }, meteorTurun: { vol: 0.95, lapis: 0.7, gema: 0.2, maks: 1, acak: 0 }, tumbuk: { vol: 1.2, lapis: 0.7, gema: 0.35, maks: 2 }, gong: { vol: 0.85, lapis: 0.6, gema: 0.5, maks: 2 },
+  sayat: { vol: 0.62, lapis: 0.7, gema: 0.22, maks: 6, acak: 0.16 }, jaring: { vol: 1.05, lapis: 0.8, gema: 0.35, maks: 2 }, retak: { vol: 0.9, lapis: 0.8, gema: 0.4, maks: 2, acak: 0 }, pecahKaca: { vol: 1.1, lapis: 0.8, gema: 0.45, maks: 2 }, belah: { vol: 1.05, lapis: 0.8, gema: 0.35, maks: 2 }, kanji: { vol: 0.8, lapis: 0.5, gema: 0.25, maks: 3 },
+  gerus: { vol: 0.95, lapis: 0.8, gema: 0.2, maks: 2 }, roboh: { vol: 1.0, lapis: 0.6, gema: 0.35, maks: 3 }, tekan: { vol: 1.0, lapis: 0.7, gema: 0.3, maks: 3 }, langkah: { vol: 0.30, lapis: 0.5, gema: 0, maks: 3, acak: 0.12 }, lepasLandas: { vol: 0.75, lapis: 0.6, gema: 0.2, maks: 2 }, mendarat: { vol: 0.85, lapis: 0.6, gema: 0.15, maks: 2 },
 };
 const BERSAMA = { folder: new URL('../suara/', import.meta.url).href, efek: { ledak: 3, runtuh: 2, hantam: 3, hempas: 2 } };
 
@@ -23,9 +26,9 @@ export class Suara {
     for (const k of Object.keys(this.teksSeru)) kerja.push(ambil(`${isi.folder}seru/${k}.mp3`, b => { this.seru[k] = b; })); return Promise.all(kerja);
   }
   // Mengembalikan false kalau rekamannya tidak ada, supaya suara buatan dipakai penuh.
-  putar(nama, { vol = 1, laju = 1, kapan = 0, dari = 0, lama = 0, gema = 0.2, redup = 0, maks = 4 } = {}) {
+  putar(nama, { vol = 1, laju = 1, kapan = 0, dari = 0, lama = 0, gema = 0.2, redup = 0, maks = 4, acak = 0.05 } = {}) {
     const L = this.rekam[nama], C = this.ctx; if (!C || !L?.length) return false; let i = Math.floor(Math.random() * L.length); if (L.length > 1 && i === L.akhir) i = (i + 1) % L.length; L.akhir = i;
-    const s = C.createBufferSource(), g = C.createGain(), t = C.currentTime + kapan; s.buffer = L[i]; s.playbackRate.value = laju * rnd(0.95, 1.05); g.gain.setValueAtTime(vol, t); let u = s; if (redup) { const b = C.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = redup; b.Q.value = 0.4; s.connect(b); u = b; } u.connect(g).connect(this.bus); if (gema) { const x = C.createGain(); x.gain.value = gema; g.connect(x).connect(this.gema); }
+    const s = C.createBufferSource(), g = C.createGain(), t = C.currentTime + kapan; s.buffer = L[i]; s.playbackRate.value = laju * rnd(1 - acak, 1 + acak); g.gain.setValueAtTime(vol, t); let u = s; if (redup) { const b = C.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = redup; b.Q.value = 0.4; s.connect(b); u = b; } u.connect(g).connect(this.bus); if (gema) { const x = C.createGain(); x.gain.value = gema; g.connect(x).connect(this.gema); }
     s.start(t, dari); if (lama) { g.gain.setValueAtTime(vol, t + lama * 0.4); g.gain.exponentialRampToValueAtTime(0.001, t + lama); s.stop(t + lama + 0.05); }
     const H = (this.hidup[nama] ||= []), a = { s, g }; H.push(a); s.onended = () => { const j = H.indexOf(a); if (j >= 0) H.splice(j, 1); g.disconnect(); }; if (H.length > maks) this._padam(H.shift(), 0.05); return true;
   }
@@ -71,7 +74,10 @@ export class Suara {
     if (!this.ctx) return; const L = this.isi[sisi], t = this.ctx.currentTime; L.g.gain.setTargetAtTime(k > 0 ? 0.05 + k * 0.17 : 0, t, 0.07); L.lp.frequency.setTargetAtTime(220 + k * k * 2600, t, 0.08); for (const [o, r] of L.o) o.frequency.setTargetAtTime(dasar * r * (1 + k * 1.0), t, 0.08); L.b.frequency.setTargetAtTime(400 + k * 3400, t, 0.08); L.h.gain.setTargetAtTime(k > 0 ? (0.03 + k * 0.12) * desis : 0, t, 0.08);
   }
   setGemuruh(k) { if (this.ctx) this.gemuruh.gain.setTargetAtTime(Math.min(1.4, k), this.ctx.currentTime, 0.12); }
-  setAngin(k) { if (!this.ctx) return; const t = this.ctx.currentTime; this.angin.g.gain.setTargetAtTime(0.05 + k * 0.16, t, 0.4); this.angin.b.frequency.setTargetAtTime(300 + k * 500, t, 0.5); }
+  setAngin(k) {   // k 0..1,6 = kencangnya angin di telinga; rekamannya baru dipasang saat pertama kali dibutuhkan
+    if (!this.ctx) return; const C = this.ctx, t = C.currentTime, b = this.rekam.desir?.[0]; if (b && k > 0.05 && !this.desir) { const s = C.createBufferSource(), g = C.createGain(), f = C.createBiquadFilter(); s.buffer = b; s.loop = true; s.loopStart = 0.05; s.loopEnd = 0.05 + b.duration - 0.35; f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = 900; g.gain.value = 0; s.connect(f).connect(g).connect(this.bus); s.start(); this.desir = { s, f, g }; }
+    if (this.desir) { const D = this.desir; D.g.gain.setTargetAtTime(Math.max(0, k - 0.05) * 0.42, t, 0.35); D.f.frequency.setTargetAtTime(700 + k * k * 5200, t, 0.35); D.s.playbackRate.setTargetAtTime(0.78 + k * 0.42, t, 0.5); }
+    this.angin.g.gain.setTargetAtTime(0.05 + k * 0.16, t, 0.4); this.angin.b.frequency.setTargetAtTime(300 + k * 500, t, 0.5); }
   diam() { this.setIsi('kanan', 0); this.setIsi('kiri', 0); this.setGemuruh(0); this.hentiRapal(); }
 
   // ---------------------------------------------------------------- ledakan berlapis: retak, dentum, badan, gemuruh, puing
@@ -91,7 +97,7 @@ export class Suara {
   _redamMusik(k, lama) { const g = this.redam.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(k, t, 0.02); g.setTargetAtTime(1, t + lama * 0.5, lama * 0.5); }
 
   main(nama, p = {}) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, jeda = { hantam: 0.05, pecah: 0.07, runtuh: 0.25, klik: 0.03, percik: 0.04 }[nama] ?? 0.01; if ((this.batas[nama] || 0) > t) return; this.batas[nama] = t + jeda; const v = p.vol ?? 1, R = nama === 'ledak' ? null : REKAMAN[nama], ada = R && this.putar(nama, { ...R, dari: p.puncak ? Math.max(0, 3.74 - p.puncak) : 0, vol: R.vol * v, laju: nama === 'hantam' ? 1.25 - 0.4 * v : 1 }), K = (KERAS[nama] || 1) * (ada ? R.lapis : 1), B = (l, f, o = {}) => this.desis(l, f, { ...o, vol: (o.vol ?? 0.4) * K }), N = (f, l, o = {}) => this.nada(f, l, { ...o, vol: (o.vol ?? 0.3) * K });
+    if (!this.ctx) return; const t = this.ctx.currentTime, jeda = { hantam: 0.05, pecah: 0.07, runtuh: 0.25, klik: 0.03, percik: 0.04, roboh: 0.9, sayat: 0.06, langkah: 0.12, kanji: 0.04 }[nama] ?? 0.01; if ((this.batas[nama] || 0) > t) return; this.batas[nama] = t + jeda; const v = p.vol ?? 1, R = nama === 'ledak' ? null : REKAMAN[nama], ada = R && this.putar(nama, { ...R, dari: p.puncak ? Math.max(0, 3.74 - p.puncak) : 0, vol: R.vol * v, laju: (nama === 'hantam' ? 1.25 - 0.4 * v : 1) * (p.laju || 1) }), K = (KERAS[nama] || 1) * (ada ? R.lapis : 1), B = (l, f, o = {}) => this.desis(l, f, { ...o, vol: (o.vol ?? 0.4) * K }), N = (f, l, o = {}) => this.nada(f, l, { ...o, vol: (o.vol ?? 0.3) * K });
     switch (nama) {
       case 'klik': N(620, 0.07, { tipe: 'triangle', vol: 0.16, geser: 1.4 }); B(0.03, 4000, { vol: 0.08 }); break;
       case 'hantam': N(rnd(60, 95), 0.3, { vol: 0.5 * v, geser: 0.5 }); B(0.28, rnd(300, 900), { vol: 0.42 * v, tipe: 'lowpass', gema: 0.15 }); B(0.05, 2400, { vol: 0.12 * v }); break;
@@ -124,6 +130,29 @@ export class Suara {
       case 'tanah': N(42, 1.8, { vol: 1, geser: 0.6 }); B(1.8, 300, { vol: 1, tipe: 'lowpass', f2: 80, coklat: true, gema: 0.5 }); for (let i = 0; i < 8; i++) B(0.12, rnd(200, 900), { vol: 0.35, q: 2, kapan: i * 0.09 }); break;
       case 'bayangan': B(0.5, 700, { vol: 0.35, tipe: 'lowpass', f2: 200, gema: 0.4 }); for (let i = 0; i < 5; i++) { B(0.10, 900, { vol: 0.3, tipe: 'lowpass', kapan: i * 0.07 }); this.petik(45 + i * 2, 0.2, i * 0.07, null, 0.98, 0.5); } break;
       case 'tebas': B(0.18, 2200, { vol: 0.55, q: 1.4, f2: 7000 }); N(2400, 0.4, { vol: 0.05, gema: 0.5, geser: 0.9 }); break;
+      // --- jurus tambahan
+      case 'gores': B(0.42, 2600, { vol: 0.15, q: 2.4, f2: 6800, masuk: 0.05, gema: 0.3 }); N(1320, 0.6, { vol: 0.030, geser: 1.6, masuk: 0.08, gema: 0.7 }); break;
+      case 'ukur': N(98, 0.8, { vol: 0.42, geser: 0.7 }); N(1976, 0.5, { tipe: 'triangle', vol: 0.07, gema: 0.6 }); B(0.6, 5200, { vol: 0.05, q: 5, f2: 8200, gema: 0.4 }); break;
+      case 'detak': { const i = p.i || 1, tepat = i === 7; N(hz(81 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][(i - 1) % 10]), tepat ? 0.7 : 0.09, { tipe: tepat ? 'triangle' : 'square', vol: tepat ? 0.15 : 0.035, gema: tepat ? 0.8 : 0.15 }); B(0.02, 5600, { vol: tepat ? 0.4 : 0.2, tipe: 'highpass' }); break; }   // titik ketujuh berbunyi lebih panjang: di situlah garisnya akan terbelah
+      case 'belah': B(0.09, 6800, { vol: 0.5, tipe: 'highpass', ke: this.serak }); N(2794, 0.9, { vol: 0.045, geser: 0.985, gema: 0.9 }); N(74, 0.6, { vol: 0.7, geser: 0.4 }); B(1.1, 420, { vol: 0.4, tipe: 'lowpass', f2: 70, coklat: true, kapan: 0.05, gema: 0.4 }); break;
+      case 'kokusen': N(52, 0.26, { tipe: 'sawtooth', vol: 0.22, geser: 5, masuk: 0.2, saring: 1800 }); for (let i = 0; i < 5; i++) B(0.035, rnd(3000, 7600), { vol: 0.42, q: 1.6, kapan: i * rnd(0.03, 0.05), ke: this.serak }); break;
+      case 'tinju': N(150, 0.32, { vol: 0.9, geser: 0.2, ke: this.serak }); N(44, 1.7, { vol: 0.95, geser: 0.55, gema: 0.3 }); B(0.05, 3600, { vol: 0.6, tipe: 'highpass', ke: this.serak }); this._redamMusik(0.25, 0.8); break;
+      case 'tekan': N(46, 1.3, { vol: 0.85, geser: 0.45, gema: 0.3 }); B(0.9, 900, { vol: 0.4, q: 0.7, f2: 140, gema: 0.4 }); break;
+      case 'meteorTurun': N(34, 3.3, { vol: 0.62, geser: 1.9, masuk: 3.0 }); B(3.3, 160, { vol: 0.75, tipe: 'lowpass', q: 0.5, f2: 1500, masuk: 3.0, coklat: true }); N(1400, 2.9, { vol: 0.022, geser: 0.32, masuk: 0.5, gema: 0.6 }); break;
+      case 'tumbuk': N(36, 3.2, { vol: 1.1, geser: 0.55 }); N(110, 0.5, { vol: 1, geser: 0.22, ke: this.serak }); B(4.2, 320, { vol: 1, tipe: 'lowpass', q: 0.4, f2: 40, coklat: true, gema: 0.8 }); for (let i = 0; i < 16; i++) B(0.14, rnd(240, 1500), { vol: 0.22, q: 2.5, kapan: 0.5 + i * rnd(0.10, 0.17), gema: 0.3 }); this._redamMusik(0.15, 2.2); break;
+      case 'gong': N(41, 5.5, { vol: 0.7, geser: 0.93, gema: 0.5 }); for (const [i, r] of [1, 1.48, 2.09, 2.76].entries()) N(82.4 * r, 5 - i, { vol: 0.11 / (i + 1), gema: 0.9 }); break;
+      case 'sayat': B(0.13, 3600, { vol: 0.42 * v, q: 1.5, f2: 9000 }); N(rnd(2900, 3700), 0.3, { vol: 0.028 * v, geser: 0.96, gema: 0.7 }); break;
+      case 'jaring': for (let i = 0; i < 9; i++) B(0.12, rnd(2600, 5200), { vol: 0.34, q: 1.4, f2: 9500, kapan: i * 0.045 }); N(3136, 1.6, { vol: 0.05, geser: 0.97, kapan: 0.36, gema: 1 }); N(58, 1.2, { vol: 0.8, kapan: 0.34, geser: 0.5 }); break;
+      case 'retak': for (let i = 0; i < 12; i++) B(0.022, rnd(2600, 8200), { vol: 0.34, q: 2, kapan: Math.pow(rnd(0, 1), 0.6), tipe: 'bandpass', gema: 0.3 }); N(64, 1.0, { vol: 0.35, geser: 1.6, masuk: 0.8 }); break;
+      case 'pecahKaca': B(0.4, 5200, { vol: 0.6, tipe: 'highpass', gema: 0.5 }); N(62, 1.0, { vol: 0.9, geser: 0.45 }); for (let i = 0; i < 22; i++) N(rnd(2100, 6800), rnd(0.12, 0.5), { vol: rnd(0.012, 0.04), kapan: 0.06 + Math.pow(Math.random(), 1.6) * 2.4, gema: 0.8 }); this._redamMusik(0.3, 1.2); break;
+      case 'kanji': this.taiko(0.6 * K, 0, 62); B(0.06, 2200, { vol: 0.3 }); break;
+      case 'kuas': B(0.26, 1500, { vol: 0.2, q: 0.9, f2: 5200, masuk: 0.05 }); break;
+      case 'gerus': N(33, 3.6, { vol: 0.7, masuk: 0.35, geser: 1.15 }); B(3.8, 190, { vol: 0.95, tipe: 'lowpass', q: 0.5, f2: 90, coklat: true, masuk: 0.3 }); for (let i = 0; i < 12; i++) B(0.12, rnd(220, 1300), { vol: 0.2, q: 2.2, kapan: 0.15 + i * rnd(0.2, 0.28) }); break;
+      case 'roboh': N(38, 3, { vol: 0.75 * v, geser: 0.6, masuk: 0.06 }); B(4, 420, { vol: 0.85 * v, tipe: 'lowpass', q: 0.4, f2: 50, coklat: true, gema: 0.6, masuk: 0.12 }); for (let i = 0; i < 12; i++) B(0.14, rnd(300, 2000), { vol: 0.2 * v, q: 2.4, kapan: 0.1 + i * 0.21, gema: 0.25 }); break;
+      // --- gerak pemain
+      case 'langkah': B(0.09, 700, { vol: 0.16, tipe: 'lowpass' }); B(0.12, 3400, { vol: 0.05, q: 0.8 }); break;
+      case 'lepasLandas': B(1.1, 300, { vol: 0.5, q: 0.9, f2: 2800, masuk: 0.05, gema: 0.25 }); N(78, 0.6, { vol: 0.7, geser: 0.45 }); break;
+      case 'mendarat': N(66, 0.45, { vol: 0.8 * v, geser: 0.45 }); B(0.4, 520, { vol: 0.5 * v, tipe: 'lowpass', f2: 120, gema: 0.15 }); break;
       // --- permainan
       case 'hitung': this.taiko(0.7, 0, 90); N(660, 0.2, { tipe: 'triangle', vol: 0.12 }); break;
       case 'mulai': this.taiko(1, 0, 66); [62, 69, 74, 81].forEach((n, i) => N(hz(n), 0.8, { tipe: 'triangle', vol: 0.12, kapan: i * 0.05, gema: 0.6 })); break;
@@ -136,9 +165,9 @@ export class Suara {
 
   // ---------------------------------------------------------------- seruan jurus
   // rapal = bagian awal yang diucapkan selagi tenaga diisi; berhenti sendiri begitu nama jurusnya diserukan atau tangannya dibuka
-  ucap(kunci, rapal = false) {
+  ucap(kunci, rapal = false, redam = 0) {   // redam = sisa keras efek selagi namanya diserukan (0 = menurut panjang seruannya)
     if (!this.ucapOn || !this.on) return; this.hentiUcap(0.025); const b = this.seru[kunci], C = this.ctx; if (!b || !C) return this._ucapBrowser(kunci);
-    const s = C.createBufferSource(), g = C.createGain(), x = C.createGain(), a = { s, g, rapal }; s.buffer = b; g.gain.value = rapal ? 0.9 : 1.15; x.gain.value = rapal ? 0.22 : 0.42; s.connect(g).connect(this.vokal); g.connect(x).connect(this.gema); s.onended = () => { if (this._ucapan === a) this._ucapan = null; }; s.start(); this._ucapan = a; this._redamMusik(rapal ? 0.6 : 0.35, b.duration + 0.3); if (!rapal) this._redamEfek(b.duration > 1 ? 0.4 : 0.6, b.duration * 0.9);
+    const s = C.createBufferSource(), g = C.createGain(), x = C.createGain(), a = { s, g, rapal }; s.buffer = b; g.gain.value = rapal ? 0.9 : 1.15; x.gain.value = rapal ? 0.22 : 0.42; s.connect(g).connect(this.vokal); g.connect(x).connect(this.gema); s.onended = () => { if (this._ucapan === a) this._ucapan = null; }; s.start(); this._ucapan = a; this._redamMusik(rapal ? 0.6 : 0.35, b.duration + 0.3); if (!rapal) this._redamEfek(redam || (b.duration > 1 ? 0.4 : 0.6), b.duration * 0.9);
   }
   hentiUcap(w = 0.06) { const a = this._ucapan; if (!a) return; this._ucapan = null; this._padam(a, w); }
   hentiRapal() { if (this._ucapan?.rapal) this.hentiUcap(0.07); }

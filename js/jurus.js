@@ -1,171 +1,184 @@
-// Enam segel dan enam jurus ENAM SEGEL: rangkaian segel -> jurus siap -> buka telapak untuk melepas.
-import { jepit } from 'jurus/permainan.js';
-import { Kendali } from 'jurus/kendali.js';
-import { cakram, kilatan, lidah, sabit, ombak, tinjuBatu, dudaBatu, kembaran, V, tinggi, THREE, rnd } from './wujud.js';
+// Kendali DUA BELAS SEGEL: rangkai segel dua tangan -> jurus siap di telapak kanan -> lepas ke arah bidikan, semuanya sambil melayang bebas.
+import { jepit, halus, tinggi } from 'jurus/permainan.js';
+import { POSE } from 'jurus/pose.js';
+import { Unsur } from './unsur.js';
+import { SEGEL, NOMOR, NAMA, poseSegel } from './segel.js';
+import { JURUS, URUT, TOMBOL, KODE, aturCara } from './daftar.js';
+import { Panduan } from './panduan.js';
+import { Terbang } from './terbang.js';
+import { Aksara } from './aksara.js';
+import { pasangIkon, gambarSegel } from './ikon.js';
+import { cakram, V, THREE } from './wujud.js';
+import { AGUNG } from './agung/semua.js';
+import { Kampung } from './kampung.js';
+import { redamApi } from './petang.js';
 
-export const SEGEL = [
-  { id: 'kepal', nama: 'Batu', cara: 'Kepalkan tangan' }, { id: 'telunjuk', nama: 'Jarum', cara: 'Telunjuk saja' }, { id: 'dua', nama: 'Bilah', cara: 'Telunjuk dan jari tengah renggang' },
-  { id: 'tanduk', nama: 'Tanduk', cara: 'Telunjuk dan kelingking' }, { id: 'silang', nama: 'Simpul', cara: 'Telunjuk dan jari tengah disilangkan' }, { id: 'jentik', nama: 'Tetes', cara: 'Ujung jempol bertemu telunjuk' },
-];
-export const JURUS = [
-  { id: 'api', nama: 'Lidah Bara', kanji: '紅蓮の舌', baca: 'Guren no Shita', urut: ['telunjuk', 'dua'], warna: '#ff8a3a', dasar: 62, desis: 0.9 },
-  { id: 'petir', nama: 'Palu Petir', kanji: '雷槌', baca: 'Raitsui', urut: ['dua', 'telunjuk'], warna: '#ffd83a', dasar: 96, desis: 1 },
-  { id: 'angin', nama: 'Sabit Angin', kanji: '烈風鎌', baca: 'Reppūgama', urut: ['tanduk', 'dua'], warna: '#5fd8b4', dasar: 120, desis: 0.8 },
-  { id: 'air', nama: 'Ombak Mengamuk', kanji: '怒濤大波', baca: 'Dotō Ōnami', urut: ['jentik', 'silang', 'dua'], warna: '#4db4ee', dasar: 54, desis: 0.7 },
-  { id: 'tanah', nama: 'Tinju Bumi', kanji: '大地の拳', baca: 'Daichi no Kobushi', urut: ['kepal', 'tanduk', 'kepal'], warna: '#d99a58', dasar: 40, desis: 0.3 },
-  { id: 'bayangan', nama: 'Kembar Bayangan', kanji: '双影陣', baca: 'Sōeijin', urut: ['silang', 'kepal', 'silang'], warna: '#a48cf0', dasar: 74, desis: 0.4 },
-];
-const NS = Object.fromEntries(SEGEL.map((s, i) => [s.id, i])), MIRIP = { silang: 'dua', dua: 'silang' }, KERTAS = '#f3ead6', MERAH = '#d8432b', $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), KERTAS = '#f3ead6', MERAH = '#d8432b', LAMA_SEGEL = 0.25, KECIL = new Set(['api', 'angin', 'tanah', 'cakar', 'gasing']);   // KECIL: jurus yang ditirukan kembaran
+POSE.genggam = { j: [[-0.022, 0.020, -0.008], [-0.050, 0.044, -0.022], [-0.064, 0.072, -0.044], [-0.060, 0.094, -0.066]], f: [[-8, 26, 44, 26, 0], [-2, 22, 42, 26, 0], [5, 24, 44, 26, 0], [13, 30, 46, 28, 0]] };   // telapak setengah terbuka yang menahan tenaga
 
-export class Ninja extends Kendali {
+export class Ninja extends Unsur {
   constructor(G) {
-    super(G); this.urut = []; this.siap = null; this.tSegel = 0; this.tMulai = 0; this.kembar = []; this.dingin = 0; this.nyalaApi = []; this.buka = { kanan: 0, kiri: 0 }; this.lalu = { kanan: null, kiri: null }; this.dipakai = new Set();
-    this.P.izinLepas = () => !!this.siap; this.P.tunggu = { ganti: 0.14, baru: 0.09 };
-    this.bola = JURUS.map((j, i) => { const o = cakram(this.m, i, j.warna); o.visible = false; this.m.scene.add(o); return o; }); this._dom();
-  }
-  _dom() {
-    const g = s => this.G.game.gambar(s); this.G.bilah = () => {}; const b = $('bilah'); b.setAttribute('aria-label', 'Segel'); b.innerHTML = SEGEL.map((s, i) => `<button data-i="${i}" aria-label="Segel ${s.nama}: ${s.cara}"><kbd>${i + 1}</kbd>${g(s.id)}<span>${s.nama}</span></button>`).join(''); this.tombolEl = [...b.children];
-    b.onpointerdown = e => { const t = e.target.closest('[data-i]'); if (!t || this.G.keadaan !== 'main') return; e.preventDefault(); this.S.mulai(); if (this.P.sumber !== 'tikus') this.P.sumber = 'tikus'; this.tombol(+t.dataset.i, true); };
-    const L = document.createElement('ol'); L.id = 'gulungan'; L.setAttribute('aria-label', 'Daftar jurus dan urutan segelnya'); L.innerHTML = JURUS.map(j => `<li style="--w:${j.warna}"><b>${j.nama}</b><span>${j.urut.map(s => `<i>${g(s)}</i>`).join('')}</span></li>`).join(''); $('antar').insertBefore(L, $('bilah')); this.barisEl = [...L.children];
-    const R = document.createElement('div'); R.id = 'rangkai'; R.setAttribute('aria-live', 'polite'); $('antar').insertBefore(R, $('bilah')); this.rangkaiEl = R;
+    super(G); G.suara.teksSeru = Object.fromEntries(JURUS.map(j => [j.id, j.hira])); Object.assign(this, { urut: [], siap: null, tSegel: 0, tMulai: 0, kembar: [], nyalaApi: [], buka: 0, dipakai: new Set(), sisaJeda: {}, antre: null, mata: null, rapat: false, mode: null, terakhir: null, lepasNanti: false, segelKini: null });
+    this.tampil = { id: null, k: 0, mau: 0, t: 9, awal: null, kini: null }; redamApi(G.mesin.efek); this.kampung = new Kampung(G); this.terbang = new Terbang(G); this.aksara = new Aksara(G); this.P.izinLepas = () => !!this.siap; this.P.tunggu = { ganti: 0.14, baru: 0.09 };
+    this.bola = JURUS.map(j => { const o = cakram(this.m, j.id, j.warna); o.visible = false; this.m.scene.add(o); return o; }); this.gambar = pasangIkon(this.m.renderer); this._dom();
   }
 
-  daftarHangat() { const h = this.P.tangan.kanan; return [5, 0, 1, 2, 3, 4].map(i => [() => { this.dingin = 0; this.siap = { j: JURUS[i], h, t: 0, isi: 1, cepat: false }; h.isi = 1; h.hadir = 1; }, () => this._lepas(h), i === 5 ? 0.7 : 2.6]); }
+  // ------------------------------------------------------------------ papan bantu di layar
+  _dom() {
+    const G = this.G, b = $('bilah'); G.bilah = () => {}; b.setAttribute('aria-label', 'Jurus');
+    b.onpointerdown = e => { const t = e.target.closest('[data-i]'); if (!t || G.keadaan !== 'main') return; e.preventDefault(); this.S.mulai(); this.mainkan(+t.dataset.i); };
+    const L = this.daftarEl = document.createElement('ol'); L.id = 'gulungan'; L.setAttribute('aria-label', 'Daftar jurus dan urutan segelnya'); $('antar').insertBefore(L, b); this.tulisDaftar();
+    const buat = (id, isi, attr = {}) => { const e = document.createElement('div'); e.id = id; e.innerHTML = isi; for (const k in attr) e.setAttribute(k, attr[k]); $('antar').insertBefore(e, b); return e; };
+    this.rangkaiEl = buat('rangkai', '', { 'aria-live': 'polite' }); this.tinggiEl = buat('ketinggian', '<i><u></u></i><span></span>', { 'aria-hidden': 'true' }); this.tuasEl = buat('tuas', '<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="46"/><path d="M60 4l9 12H51zM60 116l9-12H51zM4 60l12-9v18zM116 60l-12-9v18z"/><circle class="titik" cx="60" cy="60" r="13"/></svg><span></span>', { 'aria-hidden': 'true' });
+    this.sisaEl = buat('sisa', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }); this.panduan = new Panduan(this, b); this._sentuh(buat('kemudi', '<div class="papan" aria-label="Tuas gerak"><i></i></div><button data-y="1" aria-label="Naik">naik</button><button data-y="-1" aria-label="Turun">turun</button>'));
+  }
+  // isi tombol dan daftar mengikuti cara yang dipilih: satu segel per jurus, atau rangkaian
+  tulisDaftar() {
+    const cara = this.G.simpan.atur.segel === 'rangkai' ? 'rangkai' : 'satu', urut = j => j.urut.map(s => gambarSegel(s)).join(''); aturCara(cara); document.body.dataset.segel = cara;
+    $('bilah').innerHTML = JURUS.map((j, i) => `<button data-i="${i}" class="${j.besar ? 'agung' : ''}" style="--w:${j.warna}" title="${j.arti}" aria-label="${j.nama}, ${j.arti}, tombol ${TOMBOL[i]}"><kbd>${TOMBOL[i]}</kbd><b lang="ja">${j.cap}</b><span>${j.nama}</span><em>${urut(j)}</em></button>`).join(''); this.tombolEl = [...$('bilah').children];
+    this.daftarEl.innerHTML = JURUS.map(j => `<li class="${j.besar ? 'agung' : ''}" style="--w:${j.warna}"><b><i lang="ja-Latn">${j.nama}</i>${cara === 'satu' ? `<small>${NAMA[j.satu].nama}</small>` : ''}</b><span>${urut(j)}</span></li>`).join(''); this.barisEl = [...this.daftarEl.children];
+  }
+  gantiCara() { this.kosong(); this.tulisDaftar(); this._tutup(); }
+  _tutup() { JURUS.forEach((j, i) => { const t = !!this.izin && !this.izin.includes(j.id); this.barisEl[i].classList.toggle('tutup', t); this.tombolEl[i].classList.toggle('tutup', t); }); }
+
+  // layar sentuh: papan bundar untuk maju, mundur, dan menoleh; dua tombol untuk naik dan turun
+  _sentuh(e) {
+    const T = this.terbang, p = e.querySelector('.papan'), i = p.firstElementChild, q = { x: 0, y: 0, z: 0, t: 0 }, aktif = () => { T.sentuh = q.y || q.z || q.t ? q : null; }; if (!matchMedia('(pointer:coarse)').matches) e.hidden = true;
+    const gerak = ev => { const r = p.getBoundingClientRect(), R = r.width / 2, x = jepit((ev.clientX - r.left - R) / R, -1, 1), y = jepit((ev.clientY - r.top - R) / R, -1, 1); i.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; q.z = Math.abs(y) > 0.18 ? -y : 0; q.t = Math.abs(x) > 0.25 ? -x : 0; aktif(); }, lepas = () => { q.z = q.t = 0; i.style.transform = ''; aktif(); };
+    p.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); p.setPointerCapture(ev.pointerId); gerak(ev); }); p.addEventListener('pointermove', ev => { if (p.hasPointerCapture(ev.pointerId)) gerak(ev); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) p.addEventListener(n, lepas);
+    for (const b of e.querySelectorAll('[data-y]')) { b.addEventListener('pointerdown', ev => { ev.preventDefault(); b.setPointerCapture(ev.pointerId); q.y = +b.dataset.y; aktif(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { q.y = 0; aktif(); }); }
+  }
 
   // ------------------------------------------------------------------ alur permainan
-  mulai(izin) { this.izin = izin; this.hitungan = {}; this.dingin = 0; this.bareng = 0; this.dipakai = new Set(); this.kosong(); this.barisEl.forEach((e, i) => e.classList.toggle('tutup', !!izin && !izin.includes(JURUS[i].id))); }
-  boleh1(j) { return (!this.izin || this.izin.includes(j.id)) && (j.id !== 'bayangan' || this.dingin <= 0); }
-  kosong() { this.urut = []; this.siap = null; this.tSegel = 0; this.P.tikus.tahan = null; for (const h of Object.values(this.P.tangan)) { h.isi = 0; } this._gambarRangkai(); }
-  batal() { if (!this.urut.length && !this.siap) return; this.kosong(); for (const h of Object.values(this.P.tangan)) h.segel = null; this.S.main('batal'); }
-  bersih() { this.S.diam(); this.hentikanAktif(); this.kosong(); for (const o of this.bola) o.visible = false; for (const k of this.kembar) { this.m.scene.remove(k.o); k.o.mt.dispose(); } this.kembar = []; this.nyalaApi = []; this.m.lensa = []; this.m.gelapMau = 0; for (const s of this.m.dunia.u.uSedot.value) s.w = 0; this.G.kunciHal = null; }
-  lupaLatih() { this.kosong(); }
-  tombol(i, turun) { if (!turun || i >= SEGEL.length || !this.boleh) return; const h = this.P.tangan.kanan, s = SEGEL[i].id; this.P.tikus.tahan = s; h.segel = s; h.sejak = 0; h.tunda = 0; this.tambahSegel(s, h); }
-  tekan(turun) { if (!turun || !this.boleh) return; if (this.siap) return this._lepas(this.P.tangan.kanan); this.S.main('batal'); this.G.petunjuk(this.urut.length ? 'Segelnya belum lengkap' : 'Rangkai segelnya dulu, lihat daftar jurus di kiri', 2); }
-
-  // cocokkan ekor rangkaian dengan awal jurus; bentuk yang mirip (silang dan dua) boleh saling menggantikan bila hanya itu yang cocok
-  _cocok(u) { for (let n = Math.min(3, u.length); n > 0; n--) { const e = u.slice(-n), J = JURUS.filter(j => this.boleh1(j) && e.every((s, i) => j.urut[i] === s)); if (J.length) return { e, penuh: J.find(j => j.urut.length === n) || null }; } return { e: [], penuh: null }; }
-  tambahSegel(s, h) {
-    const akhir = this.urut[this.urut.length - 1]; if (this.urut.length && (s === akhir || (this.P.sumber !== 'tikus' && MIRIP[s] === akhir && this.siap))) return;
-    let c = this._cocok([...this.urut, s]); if (MIRIP[s] && this.urut.length && c.e.length <= this.urut.length && this.P.sumber !== 'tikus') { const d = this._cocok([...this.urut, MIRIP[s]]); if (d.e.length > c.e.length) c = d; }
-    if (!this.urut.length || c.e.length <= 1) this.tMulai = this.m.nyata; const i = NS[s]; this.S.main('segel', { i }); h.model.u.uKilap.value = 1; h.vUlur = 1.6; this._cap(h); this.tSegel = 0;
-    const lama = this.urut.length; this.urut = c.e; this.siap = null; if (c.penuh) { const cepat = this.m.nyata - this.tMulai < (c.penuh.urut.length === 3 ? 2.1 : 1.2); this.siap = { j: c.penuh, h, t: 0, isi: cepat ? 1 : 0.5, cepat }; h.isi = this.siap.isi; h.warna.set(c.penuh.warna); this.S.main('jurusSiap'); this.m.getar(0.12); this.G.petunjuk(`${c.penuh.nama} siap: ${this.P.sumber === 'tikus' ? 'klik sasaran untuk melepas' : 'buka telapak ke arah sasaran'}`, 3); }
-    else { h.warna.set(KERTAS); h.isi = 0.16 * this.urut.length; if (!c.e.length || (lama && c.e.length <= 1 && lama >= 2)) this.S.main('gagal'); } this._gambarRangkai();
+  daftarHangat() { const h = this.P.tangan.kanan; return JURUS.map(j => [() => { this.sisaJeda = {}; this.siap = { j, h, t: 0, isi: 1, cepat: false }; h.isi = 1; h.hadir = 1; }, () => this._lepas(h), j.besar ? 3.2 : 2]); }
+  mulai(izin) { this.izin = izin; this.hitungan = {}; this.sisaJeda = {}; this.bareng = 0; this.dipakai = new Set(); this.segelLatih = new Set(); this.terakhir = null; this.kosong(); this.terbang.ulang(); this._tutup(); document.activeElement?.blur?.(); }
+  boleh1(j) { return (!this.izin || this.izin.includes(j.id)) && !(this.sisaJeda[j.id] > 0); }
+  kosong() { this.urut = []; this.siap = null; this.antre = null; this.contohSegel = []; this.lepasNanti = false; this.tSegel = 0; this.buka = 0; this.tampil.mau = 0; this.P.tikus.tahan = null; for (const h of Object.values(this.P.tangan)) h.isi = 0; this._gambarRangkai(); }
+  batal() { if (this.mode) return this.mode.berhenti?.(); if (!this.urut.length && !this.siap && !this.antre) return; this.kosong(); for (const h of Object.values(this.P.tangan)) h.segel = null; this.S.main('batal'); }
+  bersih() {
+    const M = this.m; this.S.diam(); this.hentikanAktif(); this.mode = this.sorot = null; this._tadi = false; this.m.pandang = this.G.simpan.atur.pandang; this.kosong(); this.tampil.k = 0; this.tampil.id = null; this.P.dua = null; for (const o of this.bola) o.visible = false; for (const k of this.kembar) { M.scene.remove(k.o); k.o.mt.dispose(); } this.kembar = []; this.nyalaApi = []; this.aksara.bersih(); this.terbang.ulang();
+    M.lensa = []; M.gelapMau = 0; M.lambatSisa = 0; M.dunia.terangkan(); Object.assign(M.bahuK, this.terbang.bahu); for (const s of M.dunia.u.uSedot.value) s.w = 0; this.G.kunciHal = null; this.panduan.langkah(0, null);
   }
-  _cap(h) { const o = cakram(this.m, 6, MERAH); o.renderOrder = 10; const cam = this.m.kamera, tpv = 1 + this.m._campur * 0.9; this.E.putar(o, 0.5, k => { o.u.k.value = k; o.position.copy(h.telapak); o.quaternion.copy(cam.quaternion).multiply(_q.setFromAxisAngle(_z, k * 1.4)); o.scale.setScalar((0.10 + 0.13 * (1 - Math.pow(1 - k, 3))) * tpv); }); this.E.percik(h.telapak, 7, 0.7, '#ffb37a', { ukuran: 0.007, umur: 0.35, grav: 0 }); }
+  lupaLatih() { this.kosong(); this.sisaJeda = {}; }
+
+  // ------------------------------------------------------------------ masukan
+  kunci(e, turun) {
+    if (this.G.keadaan !== 'main') { if (!turun) this.terbang.kunci(e.code, false); return false; } const i = KODE.indexOf(e.code);
+    if (i >= 0) { if (turun) { this.S.mulai(); this.mainkan(i); } return true; } if (this.terbang.kunci(e.code, turun)) { e.preventDefault(); return true; }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); if (turun) this.tekan(true); return true; } return e.code === 'KeyR' && turun && this.G.permainanMode !== 'bebas';   // R mudah tersentuh saat menekan E, jadi di dalam babak tidak mengulang
+  }
+  tombol() { /* angka ditangani kunci() */ }
+  // papan ketik atau ketukan: kedua tangan memainkan segel jurusnya sendiri, satu demi satu
+  mainkan(i, lepas = false) {
+    const j = JURUS[i]; if (!j || !this.boleh || this.mode) return; if (!this.boleh1(j)) { this.S.main('batal'); this.G.petunjuk(this.sisaJeda[j.id] > 0 ? `${j.nama} siap lagi ${Math.ceil(this.sisaJeda[j.id])} detik lagi` : `${j.nama} tidak dipakai di babak ini`, 1.6); return; }
+    if (this.siap?.j === j) return; this.kosong(); this.antre = { j, n: 0, t: 0 }; this.lepasNanti = lepas; this._gambarRangkai();
+  }
+  tekan(turun) {
+    if (!turun || !this.boleh) return; if (this.mode) return this.mode.tekan?.(); if (this.siap) return this._lepas(this.P.tangan.kanan); if (this.antre) { this.lepasNanti = true; return; }
+    if (this.terakhir !== null && this.boleh1(JURUS[this.terakhir])) return this.mainkan(this.terakhir, true); this.S.main('batal'); this.G.petunjuk(this.terakhir === null ? 'Pilih jurusnya dulu: tekan 1 sampai =' : `${JURUS[this.terakhir].nama} belum siap. Pilih jurus lain.`, 2);
+  }
+  seretPandang(dx, dy) { this.terbang.seret(dx, dy); }
+
+  // titik sasaran dari arah mana pun pemain melihat: bangunan di arah bidik, atau tanah
+  sasaran(h) {
+    const s = this.m.sinar(h.bidik.x, h.bidik.y), b = this.K.bidik(s.asal, s.arah), P = this.m.pihak; if (!b) { const p = this.m.titikTanah(s.asal, s.arah, 110); if (p.y > tinggi(p.x, p.z) + 4) p.copy(s.asal).addScaledVector(s.arah, 70); return { b: null, p, arah: s.arah }; }
+    const d = V().subVectors(b.pusat, s.asal).dot(s.arah), p = s.asal.clone().addScaledVector(s.arah, d), l = V(P.x - b.pusat.x, 0, P.z - b.pusat.z), J = b.jari; if (l.lengthSq() > 0.01) l.normalize();
+    p.x = jepit(p.x, b.pusat.x - J * 0.5, b.pusat.x + J * 0.5) + l.x * J * 0.3; p.z = jepit(p.z, b.pusat.z - J * 0.5, b.pusat.z + J * 0.5) + l.z * J * 0.3; p.y = jepit(p.y, tinggi(b.x, b.z) + 1.6, b.pos.y + b.tinggi * 0.8); return { b, p, arah: s.arah };
+  }
+  utama() { return this.P.tangan.kanan; }
+  tampilBidik(h) { return h.sisi === 'kanan' && (this.P.sumber === 'tikus' || h.ada && !this.rapat && !(h.datang && h.rendah)); }
+  tanganAda() { return this.rapat; }
+
+  // ------------------------------------------------------------------ rangkaian segel
+  // ekor rangkaian dicocokkan dengan awal jurus, jadi segel yang salah di depan tidak merusak rangkaian berikutnya
+  _cocok(u) { for (let n = Math.min(4, u.length); n > 0; n--) { const e = u.slice(-n), J = JURUS.filter(j => this.boleh1(j) && e.every((s, i) => j.urut[i] === s)); if (J.length) return { e, penuh: J.find(j => j.urut.length === n) || null }; } return { e: [], penuh: null }; }
+  tambahSegel(s, oto = false) {
+    if (this.urut[this.urut.length - 1] === s && !oto) return; const c = oto ? { e: this.antre.j.urut.slice(0, this.antre.n), penuh: this.antre.n === this.antre.j.urut.length ? this.antre.j : null } : this._cocok([...this.urut, s]), lama = this.urut.length; if (!lama || c.e.length <= 1) this.tMulai = this.m.nyata;
+    this.S.main('segel', { i: NOMOR[s] % 6 }); this.bentuk(s); this.segelLatih?.add(s); this._cap(s); this.tSegel = 0; this.m.fovDorong = Math.max(this.m.fovDorong, 1.6); this.urut = c.e; this.siap = null; const h = this.P.tangan.kanan, k = this.P.tangan.kiri;
+    if (c.penuh) { const j = c.penuh, cepat = !oto && j.urut.length > 1 && this.m.nyata - this.tMulai < j.urut.length * 0.95; this.siap = { j, h, t: 0, isi: cepat ? 1 : 0.6, cepat }; h.isi = this.siap.isi; h.warna.set(j.warna); k.warna.set(j.warna); this.S.main('jurusSiap'); this.m.getar(0.14); if (this.P.sumber !== 'tikus') this.G.petunjuk(`${j.nama} siap. Pisahkan tangan, lalu buka telapak kanan ke arah sasaran.`, 3.5); }
+    else { h.warna.set(KERTAS); k.warna.set(KERTAS); h.isi = k.isi = 0.14 * this.urut.length; if (!c.e.length || lama >= 2 && c.e.length <= 1) this.S.main('gagal'); } this._gambarRangkai();
+  }
+  _antre(dtN) {
+    const A = this.antre; if (!A) return; if (!this.boleh) { this.kosong(); return; } A.t -= dtN; if (A.t > 0) return; if (A.n < A.j.urut.length) { A.n++; A.t = A.n === A.j.urut.length ? 0.2 : LAMA_SEGEL; this.tampil.mau = 1; this.tambahSegel(A.j.urut[A.n - 1], true); if (A.n === A.j.urut.length) this.siap.t = -0.2; return; }
+    this.antre = null; this.tampil.mau = 0; this.P.tikus.tahan = 'genggam'; if (this.lepasNanti) { this.lepasNanti = false; this._lepas(this.P.tangan.kanan); }
+  }
+  // tangan 3D beralih ke segel berikutnya: sedikit merenggang di tengah jalan, lalu bertemu
+  bentuk(id) { const A = this.tampil, B = poseSegel(id), salin = P => ({ kanan: { titik: P.kanan.titik.map(p => [...p]), pos: [...P.kanan.pos] }, kiri: { titik: P.kiri.titik.map(p => [...p]), pos: [...P.kiri.pos] } }); if (A.id && A.k > 0.15) { A.awal = salin(A.kini); A.t = 0; } else { A.awal = salin(B); A.kini = salin(B); A.t = 9; } A.id = id; for (const h of Object.values(this.P.tangan)) h.model.u.uKilap.value = 1; }
+  _tangan(dtN) {
+    const A = this.tampil; A.k += (A.mau - A.k) * (1 - Math.exp(-dtN * (A.mau ? 22 : 8))); if (!A.id || !A.mau && A.k < 0.02) { A.id = null; A.k = 0; this.P.dua = null; return; }
+    A.t += dtN; const f = halus(0, 0.12, A.t), B = poseSegel(A.id), renggang = 1 + 0.55 * Math.sin(Math.min(1, A.t / 0.12) * Math.PI) - 0.05 * Math.exp(-Math.max(0, A.t - 0.12) * 14); for (const s of ['kanan', 'kiri']) { const K = A.kini[s], a = A.awal[s], b = B[s]; for (let i = 0; i < 21; i++) for (let q = 0; q < 3; q++) K.titik[i][q] = a.titik[i][q] + (b.titik[i][q] - a.titik[i][q]) * f; for (let q = 0; q < 3; q++) K.pos[q] = (a.pos[q] + (b.pos[q] - a.pos[q]) * f) * renggang; }
+    this.P.dua = { kanan: A.kini.kanan, kiri: A.kini.kiri, k: A.k, x: this.G.keadaan === 'menu' ? 0.20 : 0, y: -0.055 };
+  }
+  // cap merah di antara kedua telapak setiap kali segel jadi
+  _cap() { const o = cakram(this.m, 'cap', MERAH), cam = this.m.kamera, { kanan: a, kiri: b } = this.P.tangan, tpv = 1 + this.m._campur * 0.9, p = V(); o.renderOrder = 10; this.E.putar(o, 0.42, k => { p.addVectors(a.telapak, b.telapak).multiplyScalar(0.5); o.u.k.value = k; o.position.copy(p); o.quaternion.copy(cam.quaternion).multiply(_q.setFromAxisAngle(_z, k * 1.4)); o.scale.setScalar((0.085 + 0.095 * (1 - Math.pow(1 - k, 3))) * tpv); }); this.E.percik(p.addVectors(a.telapak, b.telapak).multiplyScalar(0.5), 9, 0.9, '#ffb37a', { ukuran: 0.008, umur: 0.35, grav: 0 }); }
   _gambarRangkai() {
-    const g = s => this.G.game.gambar(s), n = this.siap ? this.siap.j.urut : this.urut; this.rangkaiEl.innerHTML = n.map((s, i) => `<i class="${this.siap ? 'jadi' : ''}" style="--p:${i}">${g(s)}</i>`).join('') + (this.siap ? `<b>${this.siap.j.nama}</b>` : ''); this.rangkaiEl.style.setProperty('--w', this.siap ? this.siap.j.warna : KERTAS); this.rangkaiEl.classList.toggle('ada', n.length > 0);
-    this.barisEl.forEach((e, i) => { const j = JURUS[i], cocok = this.siap ? this.siap.j === j : this.urut.length && this.boleh1(j) && this.urut.every((s, k) => j.urut[k] === s); e.classList.toggle('jalan', !!cocok); e.classList.toggle('redup', (this.urut.length > 0 || !!this.siap) && !cocok); [...e.lastElementChild.children].forEach((x, k) => x.classList.toggle('sudah', !!cocok && (this.siap || k < this.urut.length))); });
-    const lanjut = new Set(); if (!this.siap && this.urut.length) for (const j of JURUS) if (this.boleh1(j) && this.urut.every((s, k) => j.urut[k] === s)) lanjut.add(j.urut[this.urut.length]); this.tombolEl.forEach((e, i) => e.classList.toggle('berikut', lanjut.has(SEGEL[i].id)));
+    const s = this.siap, A = this.antre, n = A ? A.j.urut : s ? s.j.urut : this.urut, sudah = A ? A.n : n.length, w = s ? s.j.warna : A ? A.j.warna : KERTAS; this.rangkaiEl.innerHTML = n.map((x, i) => `<i class="${s ? 'jadi' : i < sudah ? 'sudah' : 'nanti'}">${gambarSegel(x)}<b lang="ja">${NAMA[x].kanji}</b><span>${NAMA[x].nama}</span></i>`).join('') + (s || A ? `<strong><b lang="ja">${(s || A).j.kanji}</b><span lang="ja-Latn">${(s || A).j.nama}</span></strong>` : ''); this.rangkaiEl.style.setProperty('--w', w); this.rangkaiEl.classList.toggle('ada', n.length > 0); const mulai = u => this.urut.every((x, k) => u[k] === x);
+    JURUS.forEach((j, i) => { const cocok = A ? A.j === j : s ? s.j === j : this.urut.length > 0 && this.boleh1(j) && mulai(j.urut), e = this.barisEl[i], t = this.tombolEl[i]; for (const x of [e, t]) { x.classList.toggle('jalan', !!cocok); x.classList.toggle('redup', (this.urut.length > 0 || !!s || !!A) && !cocok); } [...e.lastElementChild.children].forEach((x, k) => { x.classList.toggle('sudah', !!cocok && (!!s || k < this.urut.length)); x.classList.toggle('berikut', !!cocok && !s && k === this.urut.length); }); });
   }
 
+  // ------------------------------------------------------------------ tiap frame
   langkah(dt, dtN) {
-    const { kanan, kiri } = this.P.tangan, boleh = this.boleh; this.dingin = Math.max(0, this.dingin - dt); if (!boleh && (this.urut.length || this.siap)) this.kosong();
-    if (boleh && this.P.sumber !== 'tikus') for (const h of [kiri, kanan]) {
-      if (h.segel && h.segel !== this.lalu[h.sisi]) this.tambahSegel(h.segel, h); this.lalu[h.sisi] = h.segel;
-      this.buka[h.sisi] = h.ada && h.mentah === 'telapak' && h.tenang > 0.12 ? this.buka[h.sisi] + dtN : 0; if (this.siap && (h.lepas || (this.buka[h.sisi] > 0.13 && this.siap.t > 0.10))) { this.buka[h.sisi] = 0; this._lepas(h); }
-    } else if (boleh && kanan.lepas && this.siap) this._lepas(kanan);
-    this.tSegel += dtN; if (this.siap) { const s = this.siap; s.t += dtN; s.isi = Math.min(1, s.isi + dtN / 1.8); s.h.isi = s.isi; if (s.t > 9) { this.G.petunjuk('Tenaganya padam. Ulangi segelnya.', 2); this.batal(); } } else if (this.urut.length && this.tSegel > 6) this.kosong(); if (!this.siap && !this.urut.length) for (const h of [kanan, kiri]) h.isi = Math.max(0, h.isi - dtN * 4);
-    this._bola(this.siap, dtN); const u = this.utama(); this.G.kunciHal = boleh && (u.ada || this.P.sumber === 'tikus') ? this.sasaran(u).b : null; this.jalankanAktif(dt); this._kembar(dt); this._bara(dt); this.S.setGemuruh(this.gemuruh || 0); this.gemuruh = Math.max(0, (this.gemuruh || 0) - dtN * 1.5);
-    this.tombolEl.forEach((e, i) => e.classList.toggle('nyala', boleh && (kanan.segel === SEGEL[i].id || kiri.segel === SEGEL[i].id))); const d = this.barisEl[5]; d.classList.toggle('tunggu', this.dingin > 0); d.style.setProperty('--d', this.dingin / 12);
+    const { kanan, kiri } = this.P.tangan, boleh = this.boleh, tikus = this.P.sumber === 'tikus'; if (this._tikus !== tikus) this._sisihkan(this._tikus = tikus); for (const k in this.sisaJeda) this.sisaJeda[k] = Math.max(0, this.sisaJeda[k] - dt); if (!boleh && (this.urut.length || this.siap) && !this.antre) this.kosong(); this._antre(dtN); if (!tikus) this._kamera(dtN, boleh); else { this.rapat = false; this.terbang.tuas = null; }
+    this.tSegel += dtN; if (this.siap) { const s = this.siap; s.t += dtN; s.isi = Math.min(1, s.isi + dtN / 1.6); s.h.isi = s.isi; if (s.t > 14) { this.G.petunjuk('Tenaganya padam. Ulangi segelnya.', 2); this.batal(); } } else if (this.urut.length && !this.antre && this.tSegel > 5) this.kosong(); if (!this.siap && !this.urut.length && !this.mode) for (const h of [kanan, kiri]) h.isi = Math.max(0, h.isi - dtN * 4); if (this.siap || !this.urut.length) kiri.isi = Math.max(0, kiri.isi - dtN * 5);
+    this.terbang.langkah(dt, dtN, boleh); this._tangan(dtN); this._bola(this.siap, dtN); this.mode?.langkah(dt, dtN); const u = this.utama(); this.G.kunciHal = boleh && !this.rapat && (u.ada || tikus) && !this.mode?.tanpaKunci ? this.sasaran(u).b : null;
+    this.jalankanAktif(dt); this.kampung.langkah(dt); this._kembar(dt); this._bara(dt); this.aksara.langkah(dtN); this.S.setGemuruh(this.gemuruh || 0); this.gemuruh = Math.max(0, (this.gemuruh || 0) - dtN * 1.5); this._papan(tikus);
   }
-  // bola tenaga di telapak saat jurus siap
+  _papan(tikus) {
+    const H = this.terbang.ketinggian, B = document.body, s = tikus ? 'tikus' : 'kamera'; if (B.dataset.sumber !== s) B.dataset.sumber = s; if (this._tandaSiap !== !!this.siap) { this._tandaSiap = !!this.siap; B.toggleAttribute('data-siap', this._tandaSiap); } const h = Math.round(H); if (this._h !== h) { this._h = h; this.tinggiEl.firstElementChild.firstElementChild.style.transform = `scaleY(${Math.min(1, H / 70).toFixed(3)})`; this.tinggiEl.lastElementChild.textContent = `${h} m`; this.tinggiEl.classList.toggle('ada', h > 0); }
+    JURUS.forEach((j, i) => { const k = (this.sisaJeda[j.id] || 0) / j.jeda, v = k > 0 ? Math.ceil(k * 40) / 40 : 0; if (this.tombolEl[i]._k === v) return; this.tombolEl[i]._k = v; for (const e of [this.tombolEl[i], this.barisEl[i]]) { e.classList.toggle('tunggu', v > 0); e.style.setProperty('--d', v); } });
+    const M = this.mode, se = this.sisaEl, ada = !!M?.nama && M.sisa > 0; se.classList.toggle('ada', ada); if (ada) { if (this._sn !== M.nama) { this._sn = M.nama; se.firstElementChild.textContent = M.nama; se.style.setProperty('--w', M.warna); } const v = Math.ceil(M.sisa * 80) / 80; if (this._sv !== v) { this._sv = v; se.lastElementChild.firstElementChild.style.transform = `scaleX(${v})`; se.classList.toggle('habis', v < 0.2); } }
+    const T = this.terbang.tuas, tl = this.tuasEl; tl.classList.toggle('ada', !!T); if (T) { tl.querySelector('.titik').setAttribute('transform', `translate(${(-T.t * 34).toFixed(1)} ${(-T.y * 34).toFixed(1)}) scale(${(1 + T.z * 0.45).toFixed(2)})`); tl.querySelector('.titik').style.transformOrigin = '60px 60px'; const n = [T.y > 0.05 ? 'naik' : T.y < -0.05 ? 'turun' : '', T.z > 0.05 ? 'maju' : T.z < -0.05 ? 'mundur' : ''].filter(Boolean).join(', ') || 'melayang'; if (this._nt !== n) { this._nt = n; tl.lastElementChild.textContent = n; } }
+    if (tikus) this.panduan.langkah(0, null);
+  }
+  pandangan(dt, main) { const h = this.P.tangan.kanan, tikus = this.P.sumber === 'tikus'; this.terbang.pandangan(dt, main, h, tikus ? true : h.ada && !this.rapat && !h.datang && !h.rendah, this.G.kunciHal && this.siap ? 0.35 : 1); if (main) this.m.pihak.copy(this.terbang.p); this._sorot(dt); }
+  // sorot = letak kamera sementara { x, y, z } dari pemain, dipakai jurus yang membungkus badan pemain; null = kembali ke pilihan pemain
+  _sorot(dt) { const M = this.m, s = this.sorot, dekat = this.terbang.bahu, mau = s && M._campur > 0.8 ? s : dekat, k = 1 - Math.exp(-dt * (s ? 5 : 3.4)); if (!s && !this._tadi) return; for (const a of ['x', 'y', 'z']) M.bahuK[a] += (mau[a] - M.bahuK[a]) * k; M.pandang = s || M.bahuK.z - dekat.z > 1.6 ? 2 : this.G.simpan.atur.pandang;   /* badan dan tangan hanya boleh berganti sudut pandang saat kamera dekat; kalau tidak, lengannya terentang sejauh kamera */ this._tadi = !!s || Math.abs(M.bahuK.z - mau.z) > 0.02; if (!this._tadi) Object.assign(M.bahuK, mau); }
+
+  // ------------------------------------------------------------------ kamera
+  async siapkanKamera(maju) { if (this.mata) return; const { MataSegel } = await import('./kamera_segel.js'); const M = new MataSegel(); try { await M.siapkan(maju); this.mata = M; } catch (e) { console.warn('Pengenal segel tidak bisa dipakai:', e.message || e); setTimeout(() => this.G.petunjuk('Pengenal segel gagal dimuat. Pilih jurus dengan tombol 1 sampai =, lalu buka telapak kanan ke arah sasaran.', 9), 5200); } }
+  // selama kamera menyala, kartu grafis disisakan untuk pengenal segel: resolusinya dibatasi
+  _sisihkan(tikus) { const M = this.m; M.pikselMaks = tikus ? 1 : 0.82; if (!tikus && (M.scalaPiksel || 1) > 0.82) { M.scalaPiksel = 0.82; M.ukur(); } }
+  bingkai(video, now) { this.mata?.bingkai(video, now, this.G.pelacak.tangan); }
+  pratinjau(x, w, h) { this.mata?.gambar(x, w, h, this.segelKini && NAMA[this.segelKini]); this.panduan.lukis(this.G.video); }
+  _kamera(dtN, boleh) {
+    const { kanan } = this.P.tangan, M = this.mata, s = this.siap; if (M) { const calon = this.urut.length ? JURUS.filter(j => this.boleh1(j) && this.urut.every((x, k) => j.urut[k] === x)).map(j => j.urut[this.urut.length]) : JURUS.map(j => j.urut[0]); const latih = this.G.babak?.latihan?.[this.G.langkahLatih]?.segel, r = M.langkah(dtN, latih ? [latih] : calon, latih ? undefined : this.urut[this.urut.length - 1], !!s && !latih); this.rapat = r.rapat; if (r.id !== this.segelKini) { this.segelKini = r.id; if (r.id && !this.antre && r.id !== this.tampil.id) this.bentuk(r.id); } if (!this.antre) this.tampil.mau = r.rapat && r.id && !latih ? 1 : 0;
+      const ajar = this.panduan.langkah(dtN, r), jadi = ajar || r.jadi; if (jadi && boleh && !latih && !this.mode && !this.antre) { if (!ajar) this.contohSegel.push([jadi, M.contohJadi]); this.tambahSegel(jadi); } if (M.saran && boleh && !this.panduan.id) this.G.petunjuk(M.saran, 5); }
+    if (this.rapat) for (const h of Object.values(this.P.tangan)) { h.datang = true; h.tDatang = h.tTenang = 0; }   // sesudah segel, titik nol bidikan dipasang ulang di tempat tangan berhenti
+    const terbuka = kanan.ada && !this.rapat && kanan.mentah === 'telapak' && kanan.tenang > 0.05 && !kanan.rendah; this.buka = s && boleh && terbuka && s.t > 0.12 ? this.buka + dtN : 0; if (s && boleh && !this.rapat && !this.antre && s.t > 0.12 && (kanan.lepas || this.buka > 0.22)) this._lepas(kanan); if (this.mode?.kamera) this.mode.kamera(dtN); this._tuas(dtN, boleh);
+  }
+  // telapak kiri terbuka = tuas. Tempatnya saat pertama tenang menjadi titik nol; diangkat = naik, didekatkan ke kamera = maju, digeser = menoleh. Mengepal atau menurunkan tangan = melayang di tempat
+  _tuas(dtN, boleh) {
+    const h = this.P.tangan.kiri, T = this.terbang, ya = boleh && h.ada && !this.rapat && !h.rendah && h.hilang < 0.2 && (h.mentah === 'telapak' || this.nolTuas && h.mentah !== 'kepal'); if (!ya) { this.nolTuas = null; this.tTuas = 0; T.tuas = null; return; }
+    if (!this.nolTuas) { this.tTuas = h.tenang > 0.05 ? (this.tTuas || 0) + dtN : 0; if (this.tTuas < 0.14) return; this.nolTuas = { x: h.px, y: h.py, u: h.ukuran }; } const N = this.nolTuas, f = (v, mati, penuh) => Math.sign(v) * jepit((Math.abs(v) - mati) / (penuh - mati), 0, 1);
+    T.tuas = { x: 0, y: f((N.y - h.py) / N.u, 0.22, 1.0), z: f(Math.log(h.ukuran / N.u), 0.09, 0.36), t: -f((h.px - N.x) / N.u, 0.30, 1.1) * 0.9 };
+  }
+
+  // tenaga di telapak kanan saat jurus siap
   _bola(s, dtN) {
-    for (const h of Object.values(this.P.tangan)) this.S.setIsi(h.sisi, s && s.h === h ? 0.2 + s.isi * 0.6 : 0, s ? s.j.dasar : 60, s ? s.j.desis : 0); this.bola.forEach((o, i) => { o.visible = !!s && JURUS[i] === s.j && s.h.hadir > 0.3; }); if (!s) return;
-    const o = this.bola[JURUS.indexOf(s.j)], cam = this.m.kamera, tpv = 1 + this.m._campur * 0.8, m = Math.min(1, s.t * 5), p = o.position.copy(s.h.telapak).add(_v.set(0, 0.115 * tpv, -0.03).applyQuaternion(cam.quaternion)); o.quaternion.copy(cam.quaternion); o.scale.setScalar((0.07 + 0.075 * s.isi) * tpv * (1 + (1 - m) * 1.4) * (1 + Math.sin(this.m.nyata * 21) * 0.03)); o.u.uA.value = m;
-    if (Math.random() < 34 * dtN) this.E.serap(p, 1, 0.24, s.j.id === 'bayangan' ? '#8a6cf0' : s.j.warna, { ukuran: 0.005, umur: 0.5, ekor: 1.4 }); if (s.j.id === 'petir' && Math.random() < 9 * dtN) this.S.main('kicau'); if (s.isi > 0.9) this.m.getar(0.10);
+    for (const h of Object.values(this.P.tangan)) this.S.setIsi(h.sisi, s && s.h === h ? 0.2 + s.isi * 0.6 : 0, s ? s.j.dasar : 60, s ? s.j.desis : 0); const pisah = 1 - halus(0.15, 0.6, this.tampil.k); this.bola.forEach((o, i) => { o.visible = !!s && JURUS[i] === s.j && s.h.hadir > 0.3 && pisah > 0.02; }); if (!s) return;
+    const o = this.bola[URUT[s.j.id]], cam = this.m.kamera, tpv = 1 + this.m._campur * 0.8, m = pisah * Math.min(1, Math.max(0, s.t + 0.2) * 5), p = o.position.copy(s.h.telapak).add(_v.set(0, 0.115 * tpv, -0.03).applyQuaternion(cam.quaternion)); o.quaternion.copy(cam.quaternion); o.scale.setScalar((0.075 + 0.08 * s.isi) * tpv * (1 + (1 - m) * 1.4) * (1 + Math.sin(this.m.nyata * 21) * 0.03)); o.u.uA.value = m; if (m < 0.05) return;
+    if (Math.random() < 34 * dtN) this.E.serap(p, 1, 0.24, s.j.warna, { ukuran: 0.005, umur: 0.5, ekor: 1.4 }); if ((s.j.id === 'cakar' || s.j.id === 'macan') && Math.random() < 9 * dtN) { this.S.main('kicau'); this.E.petir(p, p.clone().add(V(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(0.34 * tpv)), { warna: s.j.warna, lebar: 0.006 * tpv, umur: 0.12 }); } if (s.isi > 0.9) this.m.getar(0.09);
   }
 
   // ------------------------------------------------------------------ pelepasan
   _lepas(h) {
-    const s = this.siap; if (!s) return; const j = s.j, T = this.sasaran(h), asal = h.telapak.clone(), sebab = { n: 0, id: j.id }; this.hitungan[j.id] = (this.hitungan[j.id] || 0) + 1; this.dipakai.add(j.id); if (j.id !== 'bayangan' && this.kembar.length) this.bareng++; h.segelLepas = h.segel || 'telapak'; h.segel = null; h.vUlur = 7; h.tunda = 0.3; h.model.u.uKilap.value = 1; this.lalu.kanan = this.lalu.kiri = null; this.kosong(); h.isi = s.isi;
-    this.G._tP = 0.01;   // petunjuk 'siap' langsung hilang begitu dilepas
-    this.S.ucap(j.id); this.G.spanduk(j, `${j.baca} · ${s.cepat ? 'segel kilat, tenaga penuh' : j.nama}`, j.warna); if (s.cepat) this.G.skor += 150; this.m.fovDorong = 7; this.m.getar(0.3); this['_' + j.id]({ asal, T, isi: s.isi, sebab, h, kali: 1 });
-    if (j.id !== 'bayangan') this.kembar.forEach((k, i) => { if (k.pergi) return; this.tambahAktif({ langkah: (dt, t) => { if (t < 0.22 + i * 0.17) return; if (k.pergi || !this.boleh) return false; const B = this.K.bangunan.filter(b => !b.runtuh && !b.lindungi && b !== T.b).sort((a, b) => Math.hypot(a.x - k.o.position.x * 3, a.z - T.p.z) - Math.hypot(b.x - k.o.position.x * 3, b.z - T.p.z)); const b = B[i % Math.max(1, Math.min(B.length, this.kembar.length))], a = k.o.position.clone().add(V(0, 1.5, -0.6)); k.tinju = 1; const p = b ? V(b.pusat.x, Math.min(b.pusat.y, tinggi(b.x, b.z) + b.tinggi * 0.4), b.pusat.z + b.jari * 0.35) : V(T.p.x + (i - 1) * 9, T.p.y, T.p.z); const ar = V().subVectors(p, a).normalize(); k.o.rotation.y = Math.atan2(-ar.x, -ar.z); this['_' + j.id]({ asal: a, T: { b, p, arah: ar }, isi: s.isi * 0.55, sebab, h: null, kali: 0.62 }); return false; } }); });
+    const s = this.siap; if (!s) return; if (this.P.sumber === 'kamera' && this.mata) for (const [id, L] of this.contohSegel) this.mata.ingatan.tambah(id, L.filter(v => !Object.entries(this.mata.ingatan.tanya(v)).some(([k, n]) => k !== id && n > 0.6)));   // jurusnya jadi dilepas: segelnya memang yang dimaksud, jadi bentuknya ikut diingat
+    const j = s.j, T = this.sasaran(h), asal = h.telapak.clone(), sebab = { n: 0, id: j.id }, K = this.kembar.filter(k => !k.pergi); this.hitungan[j.id] = (this.hitungan[j.id] || 0) + 1; this.dipakai.add(j.id); this.terakhir = URUT[j.id]; if (KECIL.has(j.id) && K.length) this.bareng++; this.sisaJeda[j.id] = j.jeda; this.kosong(); h.segelLepas = 'telapak'; h.segel = null; h.vUlur = 7; h.tunda = 0.3; h.model.u.uKilap.value = 1; h.isi = s.isi;
+    this.G._tP = 0.01; this.S.ucap(j.id); this.aksara.seru(j, s.cepat); if (s.cepat) this.G.skor += 150; this.m.fovDorong = j.besar ? 10 : 7; this.m.getar(0.3); if (j.besar) { this.m.lambat(0.22, 0.45); this.m.garis = 0.7; } const c = { j, asal, T, isi: s.isi, sebab, h, kali: 1 }; this._jurus(c);
+    if (KECIL.has(j.id)) K.forEach((k, i) => this.tambahAktif({ langkah: (dt, t) => {
+      if (t < 0.22 + i * 0.17) return; if (k.pergi || !this.boleh) return false; const o = k.o.position, B = this.K.bangunan.filter(b => !b.runtuh && !b.lindungi && b !== T.b).sort((a, b) => Math.hypot(a.x - T.p.x, a.z - T.p.z) - Math.hypot(b.x - T.p.x, b.z - T.p.z)), b = B[i % Math.max(1, Math.min(B.length, K.length))], a = o.clone().add(V(0, 1.4, 0)), p = b ? V(b.pusat.x, Math.min(b.pusat.y, tinggi(b.x, b.z) + b.tinggi * 0.4), b.pusat.z) : V(T.p.x + (i - 1) * 9, T.p.y, T.p.z); k.tinju = 1; const ar = V().subVectors(p, a).normalize(); if (b) p.addScaledVector(ar, -b.jari * 0.3); k.o.rotation.y = Math.atan2(-ar.x, -ar.z); this._jurus({ j, asal: a, T: { b, p, arah: ar }, isi: s.isi * 0.55, sebab, h: null, kali: 0.62 }); return false;
+    } }));
   }
+  _jurus(c) { if (AGUNG[c.j.id]) AGUNG[c.j.id](this, c); else this['_' + c.j.id](c); }
+  // tiruan bunyi muncul saat bangunan runtuh; bunyinya mengikuti jurus yang merobohkannya
+  saatRuntuh(b, p) { const j = JURUS[URUT[b.sebab?.id]], L = ['ドォン', 'ガラガラ', 'ズシン', 'バキバキ']; this.aksara.bunyi(j && Math.random() < 0.55 ? j.bunyi[j.bunyi.length - 1] : L[Math.floor(Math.random() * L.length)], p, j ? j.warna : '#ffd23a', { ukuran: 0.85 + Math.min(0.5, b.tinggi / 40) }); }
 
-  // ---- API: semburan yang bisa disapukan
-  _api({ asal, T, isi, sebab, h, kali }) {
-    const E = this.E, m = this.m, K = this.K, lama = (0.9 + isi * 1.0) * (h ? 1 : 0.6), laju = 66, tuju = T.p.clone(), src = asal.clone(), d = V(), wr = new THREE.Color('#e8450a'); const o = lidah(m); o.visible = false; m.scene.add(o); let jeda = 0, kena = 0, jr = src.distanceTo(tuju); this.S.main('api');
-    this.tambahAktif({ langkah: (dt, t) => {
-      if (h && t < lama) { const q = this.sasaran(h); tuju.lerp(q.p, 1 - Math.exp(-dt * 6)); src.copy(h.telapak); } d.subVectors(tuju, src); jr = d.length() || 1; d.multiplyScalar(1 / jr); const sampai = jr / laju; o.visible = true; o.position.copy(src); o.quaternion.setFromUnitVectors(_y, d); o.u.L.value = jr; o.u.R.value = (1.7 + isi * 2.1) * (0.5 + jr / 60) * (h ? 1 : 0.55); o.u.depan.value = Math.min(1, t / sampai); o.u.ekor.value = jepit((t - lama) / sampai, 0, 1);
-      if (t < lama && dt > 0) { this.gemuruh = 0.9; m.getar(0.26); for (let i = 0, n = Math.ceil((h ? 3 : 1) * E.kali); i < n; i++) { const sb = 0.05 + isi * 0.035, v = d.clone().add(V(rnd(-sb, sb), rnd(-sb, sb) * 0.7, rnd(-sb, sb))).multiplyScalar(laju * rnd(0.82, 1.1)); const mj = rnd(0.25, 0.6); E.asap.tambah(src.clone().addScaledVector(d, jr * mj).add(V(rnd(-1, 1), rnd(-0.6, 1), rnd(-1, 1)).multiplyScalar(jr * mj * 0.05)), v, Math.min(1.2, sampai * (1.1 - mj) + 0.10) * rnd(0.85, 1.1), 0.5, (1.5 + isi * 2.4) * rnd(0.6, 1.25) * Math.min(1.4, 0.4 + jr / 45), 3, wr, 0.95, 0.12, -1.2, rnd(0, 6.28), rnd(-1, 1), E.t); } if (h) E.percik(src.clone().addScaledVector(d, jr * rnd(0.15, 0.8)), 2, 9, '#ffb04a', { ukuran: 0.09, umur: 0.7, arah: d, kerucut: 0.9, grav: -2 }); if (h && Math.random() < 0.3) E.sinarKilat(src.clone().addScaledVector(d, jr * 0.5), '#ff9a4a', 200, 0.3); }
-      if (t > sampai && t < lama + sampai) { jeda -= dt; if (jeda <= 0) { jeda = h ? 0.15 : 0.26; const p = tuju.clone().add(V(rnd(-1, 1), rnd(-0.5, 1), rnd(-1, 1)).multiplyScalar(1.6 + isi * 1.6)); p.y = Math.max(p.y, tinggi(p.x, p.z) + 0.6); K.ledak(p, (1.9 + isi * 2.0) * kali, 9 + isi * 5, { hangus: 1, sebab, arah: d, angkat: 0.45 }); E.bolaApi(p, (2.2 + isi * 2.4) * kali, '#ffb45a', '#f04a0c', 0.75); E.gumpalApi(p, 6, 2.6, '#f0480c', { ukuran: 4.2, laju: 8, umur: 1.3, atas: 0.9 }); m.dunia.bakar(p.x, p.z, 2.6 + isi * 2, 1, 1); if (kena++ % 2 === 0) this.S.ledak(0.35, jr); m.getar(0.36); if (Math.random() < 0.6) this.nyalaApi.push({ p: V(p.x, tinggi(p.x, p.z) + 0.3, p.z), t: rnd(3, 5.5) }); } }
-      if (t < lama + sampai) return; const s = (0.55 + isi * 0.75) * kali; E.ledakan(tuju, s, '#ffe9a8', '#ff5a12', { asapGelap: '#3a3230' }); K.ledak(tuju, 2.6 + isi * 5.2 * kali, 15 + isi * 10, { hangus: 1, sebab, arah: V(d.x, 0.1, d.z).normalize() }); this.S.ledak(0.7 + isi * 1.1 * kali, jr); m.getar(0.5 + isi * 0.5); if (isi > 0.8 && h) { m.benturan(1, '#ffdcb0'); m.lambat(0.2, 0.28); E.layarKilat(0.35, '#ffe6c0'); m.garis = 0.8; } for (let i = 0; i < (h ? 4 : 1); i++) { const a = rnd(0, 6.28), r = rnd(2, 6); const x = tuju.x + Math.cos(a) * r, z = tuju.z + Math.sin(a) * r; this.nyalaApi.push({ p: V(x, tinggi(x, z) + 0.3, z), t: rnd(3, 6) }); } return false;
-    }, selesai: () => { m.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } });
-  }
-  _bara(dt) { const E = this.E; if (this.nyalaApi.length > 26) this.nyalaApi.splice(0, this.nyalaApi.length - 26); for (const n of [...this.nyalaApi]) { n.t -= dt; if (n.t <= 0) { this.nyalaApi.splice(this.nyalaApi.indexOf(n), 1); continue; } if (Math.random() < dt * 5) E.gumpalApi(n.p, 1, 0.8, '#ff6a1a', { ukuran: 1.9 * Math.min(1, n.t), laju: 1.2, umur: 0.9, atas: 2.4 }); if (Math.random() < dt * 2) E.bara(n.p, 1, 1, '#ffb45a', { ukuran: 0.10, umur: 1.8, naik: 3 }); } }
-
-  // ---- PETIR: awan gelap, tiga hantaman, lalu merambat ke bangunan terdekat
-  _petir({ T, isi, sebab, h, kali }) {
-    const E = this.E, m = this.m, K = this.K, p = T.p.clone(), n = h ? 1 + Math.round(isi * 2) : 1, awan = p.y + 27; if (h) m.gelapMau = 0.6; E.debu(V(p.x, awan + 3, p.z), h ? 34 : 9, h ? 25 : 10, '#39404e', { ukuran: h ? 17 : 10, umur: 2.6, laju: 3, atas: 0.1, alfa: 0.9 }); E.cincinTanah(p, 9 * kali, '#ffe25a', 0.55, 0.12, 1.4); let i = 0, tik = 0;
-    this.tambahAktif({ langkah: (dt, t) => {
-      tik -= dt; if (t < 0.55 && tik <= 0) { tik = 0.09; this.S.main('kicau'); const a = V(p.x + rnd(-16, 16), awan + rnd(-3, 3), p.z + rnd(-10, 10)); kilatan(m, a, a.clone().add(V(rnd(-13, 13), rnd(-5, 2), rnd(-8, 8))), { lebar: 0.16, lama: 0.16, cabang: 2 }); kilatan(m, V(p.x + rnd(-4, 4), p.y + rnd(5, 11), p.z), p, { lebar: 0.07, lama: 0.14, cabang: 2 }); }
-      if (i < n && t > 0.55 + i * 0.27) {
-        const q = i === 0 ? p : p.clone().add(V(rnd(-1, 1) * 5, rnd(-1, 2), rnd(-1, 1) * 4)), a = V(q.x + rnd(-12, 12), awan, q.z + rnd(-8, 8)), y = tinggi(q.x, q.z), R = (3.0 + isi * 3.6) * kali * (i ? 0.75 : 1); kilatan(m, a, q, { lebar: (0.75 + isi * 0.75) * (h ? 1 : 0.6), lama: 0.42, cabang: h ? 7 : 3 }); if (h) kilatan(m, a, q, { lebar: 0.28, lama: 0.3, cabang: 3, goyang: 0.24 }); this.S.main('petir'); this.S.ledak(0.8 + isi * 0.7 * kali, 40); if (i === 0 && h) { m.benturan(1, '#fff3b8'); m.lambat(0.2, 0.22); } E.layarKilat(h ? 0.42 : 0.12, '#fffbe2'); E.sinarKilat(q.clone().setY(q.y + 4), '#fff0a0', 900 * kali, 0.45);
-        K.ledak(q, R, 17 + isi * 9, { hangus: 1, sebab, angkat: 0.75 }); K.ledak(V(q.x, y + 2, q.z), R * 0.8, 14, { hangus: 1, sebab }); E.percik(q, 90 * kali, 30, '#ffe25a', { ukuran: 0.17, umur: 0.8, atas: 0.3 }); E.percik(q, 40 * kali, 18, '#ffffff', { ukuran: 0.13, umur: 0.5, terang: 4 }); E.kubah(q, R * 2.4, '#fff2a8', 0.4, 2); E.cincinTanah(q, R * 3.2, '#ffd83a', 0.8); E.debu(V(q.x, y + 0.4, q.z), 14 * kali, 3, '#9a8b6c', { ukuran: 4.4, laju: 13, atas: 0.3 }); E.serpihan(q, 26 * kali, 14, '#8a7a62', 0.24); m.dunia.bakar(q.x, q.z, R * 0.9, 1, 1); m.dunia.kejut(q.x, q.z, 1.1, 40, 44); E.bengkok(q, R * 3, 0.9, 0.5); m.getar(0.95 * (h ? 1 : 0.5));
-        if (i === 0) { const L = K.bangunan.filter(b => !b.runtuh && !b.lindungi && b !== T.b && b.pusat.distanceTo(q) < 34).sort((a, b) => a.pusat.distanceTo(q) - b.pusat.distanceTo(q)).slice(0, h ? 1 + Math.round(isi) : 0); let dari = q.clone(); L.forEach((b, k) => { const ke = b.pusat.clone(), d0 = dari; dari = ke; this.tambahAktif({ langkah: (dt2, t2) => { if (t2 < 0.10 + k * 0.13) return; kilatan(m, d0, ke, { lebar: 0.42, lama: 0.4, cabang: 5, goyang: 0.2 }); K.ledak(ke, 2.4 + isi * 2.6, 15, { hangus: 1, sebab, angkat: 0.6 }); E.percik(ke, 50, 20, '#ffe25a', { ukuran: 0.14, umur: 0.7 }); E.cahaya(ke, 7, '#fff0a0', 0.3, 2.4); this.S.main('petir'); m.getar(0.5); return false; } }); }); } i++;
-      }
-      if (t > 1.1 + n * 0.27) { if (h) m.gelapMau = 0; return false; }
-    }, selesai: () => { if (h) m.gelapMau = 0; } });
-  }
-
-  // ---- ANGIN: bilah lebar yang memotong bangunan; bagian atas meluncur jatuh
-  _angin({ asal, T, isi, sebab, h, kali }) {
-    const E = this.E, m = this.m, K = this.K, y0 = tinggi(T.p.x, T.p.z), bl = h ? (isi > 0.8 ? 2 : 1) : 1; this.S.main('angin'); m.garis = 0.6;
-    for (let q = 0; q < bl; q++) {
-      const ting = T.b ? T.b.tinggi : 6, tj = V(T.p.x, (T.b ? T.b.pos.y : y0) + ting * (q ? 0.55 : 0.26) + 0.6, T.p.z), d = V().subVectors(tj, asal).normalize(), miring = (q ? -1 : 1) * rnd(0.10, 0.26), n = V(0, 1, 0).addScaledVector(d, -d.y).normalize().applyAxisAngle(d, miring), X = V().crossVectors(d, n).normalize(), W = (8 + isi * 10) * kali, o = sabit(m), kena = new Set(), pos = V(), lalu = asal.clone(); const Yg = d.clone().multiplyScalar(0.50).addScaledVector(n, -0.866), Zg = V().crossVectors(X, Yg); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Yg, Zg)); o.visible = false; m.scene.add(o); let s = 0, jejak = 0;
-      this.tambahAktif({ langkah: (dt, t) => {
-        const u = t - q * 0.20; if (u < 0) return; o.visible = true; s += dt * (30 + 74 * Math.min(1, u * 3)); pos.copy(asal).addScaledVector(d, s); const w = W * jepit(0.10 + s / 26, 0, 1); const tg = w * 0.42; o.position.copy(pos).addScaledVector(Yg, -tg * 0.80); o.scale.set(w, tg, 1); o.u.uA.value = Math.min(1, (165 - s) / 25);
-        for (const b of K.bangunan) { if (kena.has(b)) continue; const r = _v.subVectors(b.pusat, pos), a = r.dot(d), l = Math.abs(r.dot(X)); if (a > 0.6 || a < -9) continue; if (l > w + b.jari * 0.35) continue; const tt = V(b.pusat.x, 0, b.pusat.z); tt.y = pos.y - (n.x * (tt.x - pos.x) + n.z * (tt.z - pos.z)) / n.y; const rel = (tt.y - b.pos.y) / b.tinggi; if (rel > 1.05) continue; kena.add(b); if (rel < 0.10) tt.y = b.pos.y + b.tinggi * 0.14; const nb = K.tebas(b, tt, n, d, sebab); if (nb) { b.sebab = sebab; this.S.main('tebas'); this.S.main('hempas'); E.percik(tt, 46, 24, '#dffff2', { ukuran: 0.13, umur: 0.5, arah: d, kerucut: 0.8 }); E.serpihan(tt, 22, 11, '#b9a98a', 0.22, { arah: d, sebar: b.jari * 0.6 }); E.debu(tt, 9, b.jari * 0.7, '#d9d2bd', { ukuran: 3.2, laju: 7, atas: 0.2, umur: 1.8 }); E.cahaya(tt, 9, '#d8fff0', 0.22, 1.8); K.ledak(tt, 1.5 + isi * 0.8, 10, { sebab, arah: d, angkat: 0.1 }); m.getar(0.5); if (h && kena.size === 1) { m.benturan(1, '#dcfff2'); m.lambat(0.12, 0.22); } } }
-        for (const p of [...K.puing]) { if (p.mati || p.umur < 0.05) continue; const r = _v.subVectors(p.pos, pos), a = r.dot(d); if (Math.abs(a) > 3.5 || Math.abs(r.dot(X)) > w || Math.abs(r.dot(n)) > 1.6 + p.jari) continue; if (p.isi.length > 2) { K._pecah(p, 1); continue; } const v = p.rb.linvel(); p.rb.setLinvel({ x: v.x * 0.5 + d.x * 24, y: v.y * 0.5 + 6, z: v.z * 0.5 + d.z * 24 }, true); p.tahan = 0.2; p.sebab = sebab; }
-        jejak += dt; if (jejak > 0.05) { jejak = 0; const y = tinggi(pos.x, pos.z); m.dunia.kejut(pos.x, pos.z, 0.5, 30, 18); if (pos.y - y < 9) { m.dunia.bakar(pos.x, pos.z, w * 0.35, 0, 0.9); E.debu(V(pos.x, y + 0.3, pos.z), 2, w * 0.7, '#dfe6c8', { ukuran: 1.4, laju: 6, atas: 0.4, umur: 0.7, alfa: 0.28 }); } E.percik(pos.clone().addScaledVector(X, rnd(-w, w)), 3, 8, '#eafff6', { ukuran: 0.09, umur: 0.5, grav: 0 }); } lalu.copy(pos); return s < 165;
-      }, selesai: () => { m.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } });
-    }
-  }
-
-  // ---- AIR: ombak setinggi rumah menyapu dari depan pemain ke arah bidikan
-  _air({ asal, T, isi, sebab, h, kali }) {
-    const E = this.E, m = this.m, K = this.K, d = V(T.p.x - asal.x, 0, T.p.z - asal.z).normalize(), X = V(-d.z, 0, d.x), W = (12 + isi * 11) * kali, H = (5.2 + isi * 5.2) * (h ? 1 : 0.66), o = ombak(m); o.u.H.value = H; o.u.W.value = W; o.rotation.y = Math.atan2(d.x, d.z); m.scene.add(o); const jauh = Math.max(62, Math.hypot(T.p.x - asal.x, T.p.z - asal.z) + 26); let s = h ? 9 : 4, tr = 0, jeda = 0, habis = false; const pos = V(); this.S.main('air');
-    this.tambahAktif({ langkah: (dt, t) => {
-      if (dt <= 0) return; if (!habis) tr = Math.min(1, tr + dt * 2.6); else { tr -= dt * 2.4; if (tr <= 0) return false; } const v = (17 + 17 * Math.min(1, t * 1.2)) * (habis ? 0.45 : 1); s += v * dt; pos.set(asal.x + d.x * s, 0, asal.z + d.z * s); pos.y = tinggi(pos.x, pos.z) - 0.6; o.position.copy(pos); o.u.tr.value = tr; if (s > jauh && !habis) { habis = true; E.debu(pos.clone().setY(pos.y + 1), 30 * kali, W * 0.8, '#eef6f6', { ukuran: 6, laju: 9, atas: 0.7, umur: 2.4 }); this.S.main('hempas'); }
-      const np = h ? 3 : 1; for (let i = 0; i < np; i++) { const u = rnd(-1, 1), q = pos.clone().addScaledVector(X, u * W * 0.95).addScaledVector(d, H * 0.5); q.y = pos.y + H * tr * (0.35 + 0.65 * (1 - Math.pow(Math.abs(u), 3))); E.asap.tambah(q, V(d.x * v * 0.75 + rnd(-2, 2), rnd(1, 5), d.z * v * 0.75 + rnd(-2, 2)), rnd(0.5, 1.1), 0.5, rnd(1.2, 2.8), 2, _putih, 0.85, 0.6, 7, rnd(0, 6), rnd(-1, 1), E.t); if (i === 0) E.serpihan(q, 1, 5, '#dff2fa', 0.16, { arah: d }); } this.gemuruh = 1.0; m.getar(0.30 * (h ? 1 : 0.4)); if (Math.random() < dt * 10) { m.dunia.kejut(pos.x, pos.z, 0.7, 30, W * 1.4); m.dunia.bakar(pos.x + X.x * rnd(-0.7, 0.7) * W, pos.z + X.z * rnd(-0.7, 0.7) * W, 6, 0, 1); }
-      for (const p of K.puing) { if (p.mati) continue; const r = _v.subVectors(p.pos, pos), a = r.dot(d); if (a < -5 || a > 2.5 || Math.abs(r.dot(X)) > W || r.y > H * 0.9) continue; const w = p.rb.linvel(); p.rb.setLinvel({ x: w.x + (d.x * v * 1.1 - w.x) * 0.3, y: Math.max(w.y, 2 + H * 0.35 * Math.random()), z: w.z + (d.z * v * 1.1 - w.z) * 0.3 }, true); p.diam = 0; p.tahan = 0.15; p.sebab = sebab; }
-      jeda -= dt; if (jeda <= 0) { jeda = 0.10; for (const b of [...K.bangunan]) { if (b.berdiri <= 0) continue; const r = _v.subVectors(b.pusat, pos).setY(0), a = r.dot(d), l = r.dot(X); if (a > b.jari * 0.9 + 1.5 || a < -b.jari * 1.1 - 3 || Math.abs(l) > W + b.jari * 0.4) continue; const q = V(b.pusat.x - d.x * a, b.pos.y + H * rnd(0.12, 0.55), b.pusat.z - d.z * a).addScaledVector(X, rnd(-0.6, 0.6) * b.jari); const n = K.ledak(q, (2.3 + isi * 2.3) * (h ? 1 : 0.8), 12 + isi * 6, { sebab, arah: d, angkat: 0.12 }); if (n) { E.debu(q, 5, 2, '#eaf5f6', { ukuran: 3.6, laju: 11, atas: 0.7, umur: 1.5 }); E.percik(q, 14, 14, '#cfeeff', { ukuran: 0.12, umur: 0.6, atas: 0.4 }); m.getar(0.45); this.S.main('hantam', { vol: 0.7 }); } } }
-    }, selesai: () => { m.scene.remove(o); o.geometry.dispose(); o.material.dispose(); } });
-  }
-
-  // ---- TANAH: barisan batu runcing menjalar, lalu tinju raksasa menghantam dari bawah
-  _tanah({ asal, T, isi, sebab, h, kali }) {
-    const E = this.E, m = this.m, K = this.K, d = V(T.p.x - asal.x, 0, T.p.z - asal.z), jr = d.length(); d.normalize(); const X = V(-d.z, 0, d.x), tb = 0.12 + jr / 95, sk = (0.80 + isi * 0.62) * kali; let s = h ? 9 : 3, pukul = false, kedua = false, akhir = 0; this.S.main('tanah');
-    const tancap = (x, z, hh, tahan) => { const o = dudaBatu(m, hh), y = tinggi(x, z); o.position.set(x, y - hh, z); o.rotation.set(rnd(-0.28, 0.28) - d.z * 0.2, rnd(0, 6), rnd(-0.28, 0.28) + d.x * 0.2); E.putar(o, tahan, k => { const a = Math.min(1, k * tahan / 0.13), n = a < 1 ? 1 - Math.pow(1 - a, 3) : 1; o.position.y = y - hh * (1 - n) - hh * Math.max(0, (k - 0.72) / 0.28); }); E.debu(V(x, y + 0.3, z), 3, 1, '#b39a6e', { ukuran: 2.4, laju: 6, atas: 0.8, umur: 1.6 }); E.serpihan(V(x, y + 0.5, z), 5, 8, '#8a6a48', 0.2); m.dunia.bakar(x, z, 1.7, 0.4, 1); };
-    this.tambahAktif({ langkah: (dt, t) => {
-      while (s < Math.min(jr - 5 * sk, t * 95)) { const l = rnd(-1.2, 1.2); tancap(asal.x + d.x * s + X.x * l, asal.z + d.z * s + X.z * l, rnd(1.4, 2.8) * (0.7 + isi * 0.5) * jepit(s / 20, 0.35, 1.2), rnd(1.4, 2.0)); s += h ? 2.6 : 4.4; m.getar(0.3); this.gemuruh = 1; }
-      if (!pukul && t > tb) {
-        pukul = true; const x = T.b ? T.b.pusat.x : T.p.x, z = T.b ? T.b.pusat.z : T.p.z, y = tinggi(x, z), o = tinjuBatu(m), L = 3.0, TG = 19 * sk; o.scale.setScalar(sk); o.rotation.y = rnd(-0.4, 0.4); E.putar(o, L, k => { const u = k * L, a = Math.min(1, u / 0.17); const n = a < 1 ? 1 - Math.pow(1 - a, 2) : 1 + 0.10 * Math.exp(-(u - 0.17) * 9) * Math.cos((u - 0.17) * 26); const tr = Math.max(0, (u - 2.1) / 0.9); o.position.set(x + Math.sin(u * 70) * 0.05 * (tr > 0 ? 3 : 0), y - TG * (1 - n) - TG * tr * tr, z); if (tr > 0 && Math.random() < 0.5) E.debu(V(x, y + 0.4, z), 1, 4 * sk, '#b39a6e', { ukuran: 3, laju: 5, atas: 0.5, umur: 1.6 }); });
-        const p = V(x, y + 2.5 * sk, z), R = (3.6 + isi * 3.4) * kali; K.ledak(p, R, 19 + isi * 9, { sebab, angkat: 1.6 }); this.S.ledak(1.1 + isi * 0.6 * kali, jr); this.S.main('hempas'); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + rnd(-0.2, 0.2), r = rnd(4.4, 6.4) * sk; tancap(x + Math.cos(a) * r, z + Math.sin(a) * r, rnd(2, 4.2) * sk, rnd(2.2, 3)); } E.debu(V(x, y + 0.5, z), 30 * kali, 5 * sk, '#b79d70', { ukuran: 5.5, laju: 17, atas: 0.35, umur: 3.4 }); E.debu(V(x, y + 6, z), 10 * kali, 3, '#a38a62', { ukuran: 5, laju: 5, atas: 1.8, umur: 3 }); E.serpihan(V(x, y + 2, z), 70 * kali, 21, '#8a6a48', 0.36, { atas: 1.3 }); E.cincinTanah(p, 26 * sk, '#ffcf8a', 0.9); E.percik(V(x, y + 1, z), 60 * kali, 22, '#ffb45a', { ukuran: 0.14, umur: 0.9, atas: 0.7 }); m.dunia.bakar(x, z, 7 * sk, 0.8, 1); m.dunia.kejut(x, z, 1.7, 44, 80); E.bengkok(V(x, y + 6, z), 22 * sk, 1.1, 0.6); E.sinarKilat(V(x, y + 3, z), '#ffd29a', 500, 0.5); m.getar(1.25 * (h ? 1 : 0.5)); if (h) { m.benturan(1, '#ffe8c4'); m.lambat(0.18, 0.34); m.garis = 0.8; } akhir = t;
-      }
-      if (pukul && !kedua && t > akhir + 0.09) { kedua = true; const x = T.b ? T.b.pusat.x : T.p.x, z = T.b ? T.b.pusat.z : T.p.z, y = tinggi(x, z); K.ledak(V(x, y + 11 * sk, z), (3.4 + isi * 3.0) * kali, 20 + isi * 8, { sebab, angkat: 1.4 }); return false; }
-    } });
-  }
-
-  // ---- BAYANGAN: kembar tinta yang menirukan jurus berikutnya
-  _bayangan({ isi }) {
-    const n = isi > 0.85 ? 4 : 2, m = this.m; this.S.main('bayangan'); this.dingin = 12; for (const k of this.kembar) k.sisa = 0; const T = [[-3.3, -6.4], [3.6, -6.4], [-7.4, -9.4], [7.8, -9.4]].slice(0, n), yw = m.sudut.yaw;
-    T.forEach(([x, z], i) => { const px = m.pihak.x + x * Math.cos(yw) + z * Math.sin(yw), pz = m.pihak.z - x * Math.sin(yw) + z * Math.cos(yw), o = kembaran(m, this.P.badan); o.position.set(px, tinggi(px, pz) - 0.02, pz); o.rotation.y = yw; o.visible = false; m.scene.add(o); this.kembar.push({ o, sisa: 14, t: -i * 0.10, tinju: 0, i, muncul: false }); }); m.getar(0.3);
-  }
-  _asap(k) { const p = k.o.position; this.E.debu(V(p.x, p.y + 0.9, p.z), 12, 0.7, '#f2eee6', { ukuran: 1.7, laju: 3.4, atas: 0.7, umur: 1.1, alfa: 0.9 }); this.E.debu(V(p.x, p.y + 0.6, p.z), 6, 0.5, '#4b4266', { ukuran: 1.3, laju: 2.4, atas: 0.9, umur: 1.3, alfa: 0.8 }); }
-  _kembar(dt) {
-    for (const k of [...this.kembar]) {
-      k.t += dt; if (k.t < 0) continue; if (!k.muncul) { k.muncul = true; k.o.visible = true; this._asap(k); this.m.dunia.kejut(k.o.position.x, k.o.position.z, 0.7, 14, 8); } k.sisa -= dt; k.tinju = Math.max(0, k.tinju - dt * 1.5); const u = k.o.u; u.k.value = k.pergi ? (k.pergi += dt * 1.6) : Math.max(0, 1 - k.t * 3.5);
-      const s = Math.sin(k.t * 2 + k.i), tj = k.tinju > 0 ? Math.sin(Math.min(1, (1 - k.tinju) * 5) * 1.571) * Math.min(1, k.tinju * 3) : 0; k.o.lengan.forEach((L, i) => { const x = i ? 1 : -1; L.rotation.set(-(1.15 + s * 0.05) - tj * 0.45 * -1 + tj * 0.0, 0, -x * (0.42 - tj * 0.36)); }); k.o.position.y = tinggi(k.o.position.x, k.o.position.z) - 0.02 - tj * 0.05; if (k.sisa <= 0 && !k.pergi) { k.pergi = 0.01; this._asap(k); } if (k.pergi > 1) { this.m.scene.remove(k.o); k.o.mt.dispose(); this.kembar.splice(this.kembar.indexOf(k), 1); }
-    }
-  }
-
-  // layar menu: tangan memperagakan rangkaian segel
+  // layar menu: tangan memperagakan rangkaian segel satu demi satu, lalu tenaganya menyala
   demo(dt, dtN, keadaan) {
-    const P = this.P, K = P.tikus; P.sembunyiKiri = keadaan === 'menu' && P.sumber !== 'kamera'; this.S.setIsi('kanan', 0); this.S.setIsi('kiri', 0); this.S.setGemuruh(0); if (keadaan !== 'menu') { K.tahan = null; return; } if (P.sumber === 'kamera') { this._bola(null, dtN); return; }
-    this._dm = (this._dm || 0) + dtN; const L = [0, 2, 1, 3, 4], lama = 4.2, i = L[Math.floor(this._dm / lama) % L.length], j = JURUS[i], t = this._dm % lama, h = P.tangan.kanan, n = Math.floor(t / 0.62); K.x = 0.66 + Math.sin(this._dm * 0.7) * 0.04; K.y = 0.42 + Math.sin(this._dm * 0.9) * 0.04; if (t < 3.4) { K.tahan = j.urut[Math.min(n, j.urut.length - 1)]; if (this._dn !== i * 10 + n && n < j.urut.length) { this._dn = i * 10 + n; h.warna.set(MERAH); this._cap(h); } } else { K.tahan = null; h.segel = null; }
-    const jadi = n >= j.urut.length && t < 3.4; if (jadi) h.warna.set(j.warna); h.isi += ((jadi ? 0.8 : 0) - h.isi) * (1 - Math.exp(-dtN * 6)); this._bola(jadi ? { j, h, t: t - j.urut.length * 0.62, isi: 0.8 } : null, dtN); this.S.setIsi('kanan', 0);
+    const P = this.P; P.sembunyiKiri = false; this.S.setIsi('kanan', 0); this.S.setIsi('kiri', 0); this.S.setGemuruh(0); if (keadaan !== 'menu') { P.tikus.tahan = null; return; } if (this._dK !== keadaan) { this._dK = keadaan; }
+    this._dm = (this._dm || 0) + dtN; const L = [6, 0, 7, 9, 4, 11], N = LAMA_DEMO, i = L[Math.floor(this._dm / 5.2) % L.length], j = JURUS[i], t = this._dm % 5.2, n = Math.floor(t / N), h = P.tangan.kanan, rangkai = n < j.urut.length; P.tikus.x = 0.68 + Math.sin(this._dm * 0.7) * 0.03; P.tikus.y = 0.42 + Math.sin(this._dm * 0.9) * 0.04;
+    if (rangkai && this._dn !== i * 10 + n) { this._dn = i * 10 + n; h.warna.set(KERTAS); P.tangan.kiri.warna.set(KERTAS); this.bentuk(j.urut[n]); this._cap(); } const siap = !rangkai && t < 4.4; this.tampil.mau = rangkai ? 1 : 0; P.tikus.tahan = siap ? 'genggam' : null; if (siap) h.warna.set(j.warna); h.isi += ((siap ? 0.8 : 0) - h.isi) * (1 - Math.exp(-dtN * 6)); this._tangan(dtN); this._bola(siap ? { j, h, t: t - j.urut.length * N, isi: 0.8 } : null, dtN); this.S.setIsi('kanan', 0);
   }
 }
-const _v = V(), _y = V(0, 1, 0), _q = new THREE.Quaternion(), _z = V(0, 0, 1), _putih = new THREE.Color('#f4fbfb');
+const LAMA_DEMO = 0.62, _v = V(), _q = new THREE.Quaternion(), _z = V(0, 0, 1);
+export { SEGEL, JURUS };

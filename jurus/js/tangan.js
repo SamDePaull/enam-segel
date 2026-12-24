@@ -120,7 +120,7 @@ function bentukTangan(sel = 0.0026) {               // surface nets: isi grid ja
   return (BENTUK = geo);
 }
 
-const VERT_KEPALA = /* glsl */`
+export const VERT_KEPALA = /* glsl */`
   attribute vec4 aTulang, aBobot, aJari;
   uniform mat4 uTulang[${TULANG}], uLengan;
   varying vec3 vRest, vNRest; varying vec4 vJari;
@@ -136,8 +136,9 @@ const FRAG_UMUM = /* glsl */`
   float garis(float d, float w) { return 1. - smoothstep(w * .45, w, abs(d)); }
   float cincin(vec2 p, float r, float w) { return garis(length(p) - r, w); }
 `;
-// Dua gaya. Tiap gaya mengisi: warna (vec3), kasar, logam, tato (0..1 = garis yang menyala)
-const GAYA = {
+// Dua gaya bawaan. Tiap gaya mengisi: warna (vec3), kasar, logam, tato (0..1 = garis yang menyala). Game boleh menambah gayanya sendiri: GAYA.nama untuk tangan, GAYA_LENGAN.nama = { warna, pancar } untuk lengan baju
+export const GAYA_LENGAN = {};
+export const GAYA = {
   kosmik: /* glsl */`
     if (vRest.y < -uPotong) discard;                    // sisanya tertutup lengan hoodie
     float punggung = smoothstep(.05, .45, vNRest.z), jariA = step(.5, vJari.w), al = vJari.y;
@@ -242,12 +243,12 @@ export class Tangan3D {
       s.uniforms.uLogo = this.u.uLogo; s.uniforms.uBalik = this.u.uBalik; s.uniforms.uTepi = this.u.uTepi; s.uniforms.uCahaya = this.u.uCahaya; s.uniforms.uDaya = this.u.uDaya;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = uv;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vK; uniform vec3 uTepi, uCahaya; uniform float uDaya, uBalik; uniform sampler2D uLogo;')
-        .replace('#include <color_fragment>', gaya === 'kosmik'
+        .replace('#include <color_fragment>', GAYA_LENGAN[gaya] ? GAYA_LENGAN[gaya].warna : gaya === 'kosmik'
           ? `float rib = 1. - smoothstep(.155, .175, vK.y); diffuseColor.rgb *= 1. - rib * (.08 + .34 * smoothstep(.25, .6, abs(fract(vK.x * 34.) - .5) * 2.)); diffuseColor.rgb *= 1. - .45 * smoothstep(.012, .0, abs(vK.y - .168));
              vec2 lb = abs(vec2(vK.x - .25, vK.y - .275)) - vec2(.060, .030); float label = step(max(lb.x, lb.y), 0.), tulis = texture2D(uLogo, vec2((.25 - vK.x) * uBalik / .112 + .5, .115 + (.275 - vK.y) / .048 * .19)).g * label; diffuseColor.rgb = mix(diffuseColor.rgb, uTepi * (1. - tulis * .85), label); if (!gl_FrontFacing) diffuseColor.rgb *= .28;`
           : `float tali = smoothstep(.35, .5, abs(fract(vK.y * 13. + sin(vK.x * 6.2831) * .12) - .5)); diffuseColor.rgb *= 1. - tali * .45; diffuseColor.rgb = mix(diffuseColor.rgb, uTepi, step(vK.y, .03)); if (!gl_FrontFacing) diffuseColor.rgb *= .25;`)
-        .replace('#include <emissivemap_fragment>', badan ? `float rm = pow(1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.), 2.4); totalEmissiveRadiance += diffuseColor.rgb * .34 + vec3(${gaya === 'kosmik' ? '1., .694, .352' : '1., .879, .672'}) * rm * (.10 + .30 * smoothstep(-.2, .9, normal.y)) + uCahaya * uDaya * .08 * smoothstep(.45, 0., vK.y);`
-          : gaya === 'kosmik' ? 'float tl = pow(1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.), 2.2); totalEmissiveRadiance += diffuseColor.rgb * (.55 + tl * 1.5) + uCahaya * uDaya * (.06 * smoothstep(.25, 0., vK.y) + .10 * tl);' : 'totalEmissiveRadiance += diffuseColor.rgb * .22 + uCahaya * uDaya * .10 * smoothstep(.25, 0., vK.y);');
+        .replace('#include <emissivemap_fragment>', (GAYA_LENGAN[gaya]?.pancar || '') + (badan ? `float rm = pow(1. - clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.), 2.4); totalEmissiveRadiance += diffuseColor.rgb * .34 + vec3(${gaya === 'kosmik' ? '1., .694, .352' : '1., .879, .672'}) * rm * (.10 + .30 * smoothstep(-.2, .9, normal.y)) + uCahaya * uDaya * .08 * smoothstep(.45, 0., vK.y);`
+          : gaya === 'kosmik' ? 'float tl = pow(1. - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0., 1.), 2.2); totalEmissiveRadiance += diffuseColor.rgb * (.55 + tl * 1.5) + uCahaya * uDaya * (.06 * smoothstep(.25, 0., vK.y) + .10 * tl);' : 'totalEmissiveRadiance += diffuseColor.rgb * .22 + uCahaya * uDaya * .10 * smoothstep(.25, 0., vK.y);'));
     };
     m.onBeforeCompile = susun(false); m.customProgramCacheKey = () => 'lengan-' + gaya; this.bahanDepan = m; const mb = this.bahanBaju = m.clone(); mb.color.set(warna.jubah || warna.lengan); mb.onBeforeCompile = susun(true); mb.customProgramCacheKey = () => 'lengan-badan-' + gaya;
   }
